@@ -21,9 +21,9 @@ use dam_hopper_server::auth::model::{
 };
 use dam_hopper_server::auth::policy::AUTH_PROTOCOL_VERSION;
 use dam_hopper_server::auth::AuthService;
-use dam_hopper_server::browser_host::cdp::{CdpClient, NativeTargetInfo};
+use dam_hopper_server::browser_host::cdp::{CdpClient, CdpError, NativeTargetInfo};
 use dam_hopper_server::browser_host::config::{BrowserBudgetsConfig, BrowserHostConfig};
-use dam_hopper_server::browser_host::manager::NativeTargetEvent;
+use dam_hopper_server::browser_host::manager::{NativeControlError, NativeTargetEvent};
 use dam_hopper_server::browser_host::media::{get_producer, GLOBAL_PRODUCERS};
 use dam_hopper_server::browser_host::network_policy::NetworkPolicy;
 use dam_hopper_server::browser_host::process::{
@@ -1141,14 +1141,35 @@ impl NativeEnv {
     }
 
     async fn pages(&self) -> Vec<NativeTargetInfo> {
-        self.state
-            .browser_host
-            .native_control(&self.principal, false)
-            .await
-            .expect("live browser")
-            .list_pages()
-            .await
-            .expect("native inventory")
+        for attempt in 0..20 {
+            match self
+                .state
+                .browser_host
+                .native_control(&self.principal, false)
+                .await
+            {
+                // `NotRunning` proves no live browser process or native page exists (for
+                // instance after closing the last tab via raw `Target.closeTarget`).
+                Err(NativeControlError::NotRunning) => return Vec::new(),
+                Err(err) => panic!("live browser: {err}"),
+                Ok(control) => match control.list_pages().await {
+                    Ok(pages) => return pages,
+                    Err(err)
+                        if attempt < 19
+                            && matches!(
+                                err,
+                                CdpError::ConnectionClosed | CdpError::Transport(_)
+                            ) =>
+                    {
+                        // Closing the last tab can drop the CDP socket while the browser process
+                        // is exiting; re-check until inventory recovers or `NotRunning`.
+                        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+                    }
+                    Err(err) => panic!("native inventory: {err}"),
+                },
+            }
+        }
+        unreachable!("retry loop returns or panics")
     }
 
     async fn raw_client(&self) -> Arc<CdpClient> {

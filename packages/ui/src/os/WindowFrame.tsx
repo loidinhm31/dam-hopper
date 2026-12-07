@@ -253,7 +253,7 @@ export function WindowFrame({
   );
 
   const handleClose = useCallback(() => {
-    if (window.appId === "editor") {
+    if (window.appId === "editor" && !window.appState?.commitHash) {
       const filePath = window.appState?.filePath as string | undefined;
       const targetProject = window.ctx.projectId;
       const targetWorktree = window.ctx.worktreeId;

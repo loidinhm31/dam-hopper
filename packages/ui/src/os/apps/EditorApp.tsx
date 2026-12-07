@@ -217,6 +217,9 @@ export function EditorApp({ window }: EditorAppProps) {
   const isDiff = Boolean(window.appState?.isDiff);
   if (isDiff) {
     const filePath = (window.appState?.filePath as string | undefined) ?? "";
+    const commitHash = window.appState?.commitHash as string | undefined;
+    const gitRootId = window.appState?.gitRootId as string | undefined;
+    const diffPath = window.appState?.diffPath as string | undefined;
     const diffProject =
       target.kind === "project" ? target.project : (window.ctx.projectId ?? "");
     const diffTarget =
@@ -255,12 +258,15 @@ export function EditorApp({ window }: EditorAppProps) {
             fileStatus={(window.appState?.fileStatus as string) || "modified"}
             additions={(window.appState?.additions as number) ?? 0}
             deletions={(window.appState?.deletions as number) ?? 0}
-            commitHash={window.appState?.commitHash as string | undefined}
-            gitRootId={window.appState?.gitRootId as string | undefined}
-            diffPath={window.appState?.diffPath as string | undefined}
+            commitHash={commitHash}
+            gitRootId={gitRootId}
+            diffPath={diffPath}
             onClose={() => {
-              const tabKey = editorDiffTabKey(target, filePath);
-              useEditorStore.getState().close(tabKey);
+              if (!commitHash) {
+                useEditorStore.getState().close(
+                  editorDiffTabKey(target, filePath, undefined, gitRootId, diffPath),
+                );
+              }
               useWindowStore.getState().closeWindow(window.id);
             }}
             onLocateFile={(file) => {

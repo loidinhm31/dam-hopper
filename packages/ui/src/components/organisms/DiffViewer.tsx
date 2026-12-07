@@ -144,7 +144,7 @@ export function DiffViewer({
     targetRef,
     commitHash ?? "",
     commitHash ? (diffPath ?? filePath) : "",
-    root,
+    gitRootId,
   );
 
   const { data, isLoading, isError, error } = commitHash

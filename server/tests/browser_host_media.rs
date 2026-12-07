@@ -1723,10 +1723,34 @@ async fn test_real_chromium_media_stealth_and_pcm_audio_bridge() {
         // Real-engine audio start after a cold attach is scheduler-bound; 5 s flaked on loaded CI
         // runners (before and after the geometry work). The contract is unchanged: PCM at epoch 1
         // arrives with no second navigation.
-        let c = tokio::time::timeout(std::time::Duration::from_secs(15), audio_rx.recv())
+        let c = match tokio::time::timeout(std::time::Duration::from_secs(15), audio_rx.recv())
             .await
-            .expect("first viewer attachment after initial navigation must receive PCM without a second navigation")
-            .expect("first attach chunk");
+        {
+            Ok(res) => res.expect("first attach chunk"),
+            Err(elapsed) => {
+                let eval_diag = client
+                    .send_command(
+                        "Runtime.evaluate",
+                        Some(json!({
+                            "expression": "({ ctxState: window.__xoGrandchild?.ctx?.state, curTime: window.__xoGrandchild?.ctx?.currentTime, hasDh: typeof EventTarget.prototype[Symbol.for('dh.a')] })",
+                            "returnByValue": true
+                        })),
+                        Some(&page_sid),
+                    )
+                    .await;
+                panic!(
+                    "first viewer attachment after initial navigation must receive PCM without a second navigation ({elapsed:?}): state={:?} run={:?} audio_run={:?} viewers={} demand_starts={} zero_stops={} aborts={} auth={:?} eval={eval_diag:?}",
+                    producer.state().await,
+                    producer.current_run().await,
+                    producer.audio_source_run(),
+                    producer.visible_viewer_count().await,
+                    producer.ledger.demand_starts.load(std::sync::atomic::Ordering::Relaxed),
+                    producer.ledger.zero_demand_stops.load(std::sync::atomic::Ordering::Relaxed),
+                    producer.ledger.runs_aborted.load(std::sync::atomic::Ordering::Relaxed),
+                    producer.audio_doc_authority(),
+                );
+            }
+        };
         if c.doc_epoch == 1 {
             break c;
         }

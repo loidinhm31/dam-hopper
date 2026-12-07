@@ -1,7 +1,7 @@
 use std::net::SocketAddr;
 use std::path::PathBuf;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Arc;
 use tempfile::tempdir;
 
 use axum::body::Body;
@@ -226,7 +226,11 @@ async fn insert_running_session(
     let req = CreateSessionRequest {
         creation_key: uuid::Uuid::new_v4().to_string(),
         url: "about:blank".to_string(),
-        viewport: ViewportRequest { width: 1024, height: 768, dpr: 1.0 },
+        viewport: ViewportRequest {
+            width: 1024,
+            height: 768,
+            dpr: 1.0,
+        },
     };
     let CreateReservation::Pending { session_id } = registry
         .reserve_creation(
@@ -247,10 +251,15 @@ async fn insert_running_session(
         panic!("expected pending reservation");
     };
     assert_eq!(
-        registry.bind_native_target(&session_id, incarnation, target_id).await,
+        registry
+            .bind_native_target(&session_id, incarnation, target_id)
+            .await,
         BindOutcome::Bound
     );
-    registry.commit_running(&session_id, &|| true).await.unwrap();
+    registry
+        .commit_running(&session_id, &|| true)
+        .await
+        .unwrap();
     session_id
 }
 
@@ -467,7 +476,12 @@ async fn spawn_mock_chromium_server(
     tokio::spawn(async move {
         axum::serve(listener, router).await.unwrap();
     });
-    (port, seen_methods, triggered_connections, closed_connections)
+    (
+        port,
+        seen_methods,
+        triggered_connections,
+        closed_connections,
+    )
 }
 
 async fn resp_json(resp: reqwest::Response) -> Value {
@@ -491,14 +505,17 @@ where
         match tokio::time::timeout(remaining, ws.next()).await {
             Err(_) => return Err(format!("timed out waiting for CDP response id {id}")),
             Ok(Some(Ok(WsMsg::Text(text)))) => {
-                let response: Value = serde_json::from_str(&text)
-                    .map_err(|error| format!("invalid CDP JSON while waiting for id {id}: {error}"))?;
+                let response: Value = serde_json::from_str(&text).map_err(|error| {
+                    format!("invalid CDP JSON while waiting for id {id}: {error}")
+                })?;
                 if response.get("id") == Some(&json!(id)) {
                     return Ok(response);
                 }
             }
             Ok(Some(Ok(WsMsg::Close(frame)))) => {
-                return Err(format!("CDP websocket closed waiting for id {id}: {frame:?}"));
+                return Err(format!(
+                    "CDP websocket closed waiting for id {id}: {frame:?}"
+                ));
             }
             Ok(Some(Err(error))) => {
                 return Err(format!("CDP websocket error waiting for id {id}: {error}"));
@@ -573,7 +590,9 @@ async fn acquire_control_router(
         .oneshot(
             Request::builder()
                 .method("POST")
-                .uri(format!("/api/browser/sessions/{session_id}/control/acquire"))
+                .uri(format!(
+                    "/api/browser/sessions/{session_id}/control/acquire"
+                ))
                 .header(AUTHORIZATION, format!("Bearer {auth_token}"))
                 .header(ORIGIN, "http://127.0.0.1:5173")
                 .header(CONTENT_TYPE, "application/json")
@@ -612,7 +631,9 @@ async fn acquire_control_http(
     viewer_id: &str,
 ) -> String {
     let resp = client
-        .post(format!("http://{addr}/api/browser/sessions/{session_id}/control/acquire"))
+        .post(format!(
+            "http://{addr}/api/browser/sessions/{session_id}/control/acquire"
+        ))
         .header(AUTHORIZATION, format!("Bearer {auth_token}"))
         .header(ORIGIN, "http://127.0.0.1:5173")
         .header(CONTENT_TYPE, "application/json")
@@ -621,7 +642,10 @@ async fn acquire_control_http(
         .await
         .unwrap();
     assert_eq!(resp.status(), StatusCode::OK);
-    resp_json(resp).await["leaseToken"].as_str().unwrap().to_string()
+    resp_json(resp).await["leaseToken"]
+        .as_str()
+        .unwrap()
+        .to_string()
 }
 
 async fn mint_devtools_probe_token(
@@ -633,7 +657,9 @@ async fn mint_devtools_probe_token(
     lease_token: &str,
 ) -> String {
     let response = client
-        .post(format!("http://{addr}/api/browser/sessions/{session_id}/devtools"))
+        .post(format!(
+            "http://{addr}/api/browser/sessions/{session_id}/devtools"
+        ))
         .header(AUTHORIZATION, format!("Bearer {auth_token}"))
         .header(ORIGIN, "http://127.0.0.1:5173")
         .header(CONTENT_TYPE, "application/json")
@@ -642,7 +668,10 @@ async fn mint_devtools_probe_token(
         .await
         .unwrap();
     assert_eq!(response.status(), StatusCode::OK);
-    resp_json(response).await["token"].as_str().unwrap().to_string()
+    resp_json(response).await["token"]
+        .as_str()
+        .unwrap()
+        .to_string()
 }
 
 async fn assert_devtools_client_frame_closes(addr: SocketAddr, token: &str, frame: WsMsg) {
@@ -656,14 +685,18 @@ async fn assert_devtools_client_frame_closes(addr: SocketAddr, token: &str, fram
         .unwrap()
         .unwrap();
     assert_eq!(
-        serde_json::from_str::<Value>(initial.to_text().unwrap()).unwrap()["params"]["targetInfo"]["targetId"],
+        serde_json::from_str::<Value>(initial.to_text().unwrap()).unwrap()["params"]["targetInfo"]
+            ["targetId"],
         "CHILD-WORKER"
     );
     ws.send(frame).await.unwrap();
     let closed = tokio::time::timeout(std::time::Duration::from_secs(2), ws.next())
         .await
         .unwrap();
-    assert!(matches!(closed, None | Some(Ok(WsMsg::Close(_))) | Some(Err(_))));
+    assert!(matches!(
+        closed,
+        None | Some(Ok(WsMsg::Close(_))) | Some(Err(_))
+    ));
 }
 
 async fn assert_devtools_upstream_binary_closes(
@@ -682,18 +715,24 @@ async fn assert_devtools_upstream_binary_closes(
         .unwrap()
         .unwrap();
     assert_eq!(
-        serde_json::from_str::<Value>(initial.to_text().unwrap()).unwrap()["params"]["targetInfo"]["targetId"],
+        serde_json::from_str::<Value>(initial.to_text().unwrap()).unwrap()["params"]["targetInfo"]
+            ["targetId"],
         "CHILD-WORKER"
     );
     ws.send(WsMsg::Text(
-        json!({"id": 501, "method": "Runtime.triggerBinary"}).to_string().into(),
+        json!({"id": 501, "method": "Runtime.triggerBinary"})
+            .to_string()
+            .into(),
     ))
     .await
     .unwrap();
     let downstream_closed = tokio::time::timeout(std::time::Duration::from_secs(2), ws.next())
         .await
         .unwrap();
-    assert!(matches!(downstream_closed, None | Some(Ok(WsMsg::Close(_))) | Some(Err(_))));
+    assert!(matches!(
+        downstream_closed,
+        None | Some(Ok(WsMsg::Close(_))) | Some(Err(_))
+    ));
     let connection_id = tokio::time::timeout(std::time::Duration::from_secs(2), async {
         loop {
             if let Some(connection_id) = triggered.lock().last().copied() {
@@ -779,7 +818,11 @@ async fn test_devtools_lease_mint_foreign_conflict_and_capacity() {
         .await
         .unwrap();
     assert!(bodyless_resp.status().is_client_error());
-    assert!(global_input_managers().read().await.get(&running_id).is_none());
+    assert!(global_input_managers()
+        .read()
+        .await
+        .get(&running_id)
+        .is_none());
 
     // Same owner without active control lease -> 403 and no input manager created
     let no_ctrl_resp = app
@@ -799,7 +842,11 @@ async fn test_devtools_lease_mint_foreign_conflict_and_capacity() {
         .await
         .unwrap();
     assert_eq!(no_ctrl_resp.status(), StatusCode::FORBIDDEN);
-    assert!(global_input_managers().read().await.get(&running_id).is_none());
+    assert!(global_input_managers()
+        .read()
+        .await
+        .get(&running_id)
+        .is_none());
 
     // Acquire control WITHOUT admitted viewer pair -> 403 viewerNotAdmitted
     let lease_tok = acquire_control_router(&app, &running_id, &owner_tok, "viewer-cap").await;
@@ -822,7 +869,14 @@ async fn test_devtools_lease_mint_foreign_conflict_and_capacity() {
     assert_eq!(unadmitted_resp.status(), StatusCode::FORBIDDEN);
 
     // Admit paired viewer, verify wrong viewerId or wrong leaseToken rejected, then mint 8 (cap) -> 9th 429
-    let pair = admit_paired_viewer("dt-owner", "sess-dt-owner", &running_id, "viewer-cap", "inc-cap").await;
+    let pair = admit_paired_viewer(
+        "dt-owner",
+        "sess-dt-owner",
+        &running_id,
+        "viewer-cap",
+        "inc-cap",
+    )
+    .await;
     let wrong_viewer = app
         .clone()
         .oneshot(
@@ -889,9 +943,15 @@ async fn test_devtools_lease_mint_foreign_conflict_and_capacity() {
     let pending_req = CreateSessionRequest {
         creation_key: uuid::Uuid::new_v4().to_string(),
         url: "about:blank".to_string(),
-        viewport: ViewportRequest { width: 800, height: 600, dpr: 1.0 },
+        viewport: ViewportRequest {
+            width: 800,
+            height: 600,
+            dpr: 1.0,
+        },
     };
-    let CreateReservation::Pending { session_id: init_id } = global_session_registry()
+    let CreateReservation::Pending {
+        session_id: init_id,
+    } = global_session_registry()
         .reserve_creation(
             &CreateParams {
                 principal: "dt-owner",
@@ -933,7 +993,10 @@ async fn test_devtools_lease_mint_foreign_conflict_and_capacity() {
         .oneshot(
             Request::builder()
                 .method("DELETE")
-                .uri(format!("/api/browser/sessions/{running_id}/devtools/{}", minted[0]))
+                .uri(format!(
+                    "/api/browser/sessions/{running_id}/devtools/{}",
+                    minted[0]
+                ))
                 .header(AUTHORIZATION, format!("Bearer {owner_tok}"))
                 .header(ORIGIN, "http://127.0.0.1:5173")
                 .body(Body::empty())
@@ -971,9 +1034,19 @@ async fn test_devtools_asset_proxy_csp_and_path_traversal() {
         profile_epoch: 1,
         user_data_dir: tmp.path().to_path_buf(),
     });
-    let app = build_router_with_origins(state, vec![HeaderValue::from_static("http://127.0.0.1:5173")]);
+    let app = build_router_with_origins(
+        state,
+        vec![HeaderValue::from_static("http://127.0.0.1:5173")],
+    );
     let sid = insert_running_session("dt-asset", false, "inc-asset", "TARGET-ASSET").await;
-    let pair = admit_paired_viewer("dt-asset", "sess-dt-asset", &sid, "viewer-asset", "inc-asset").await;
+    let pair = admit_paired_viewer(
+        "dt-asset",
+        "sess-dt-asset",
+        &sid,
+        "viewer-asset",
+        "inc-asset",
+    )
+    .await;
     let ctrl_tok = acquire_control_router(&app, &sid, &tok, "viewer-asset").await;
 
     let mint_resp = app
@@ -993,9 +1066,12 @@ async fn test_devtools_asset_proxy_csp_and_path_traversal() {
         .await
         .unwrap();
     assert_eq!(mint_resp.status(), StatusCode::OK);
-    let lease: Value =
-        serde_json::from_slice(&axum::body::to_bytes(mint_resp.into_body(), 65536).await.unwrap())
-            .unwrap();
+    let lease: Value = serde_json::from_slice(
+        &axum::body::to_bytes(mint_resp.into_body(), 65536)
+            .await
+            .unwrap(),
+    )
+    .unwrap();
     let dt_token = lease["token"].as_str().unwrap();
 
     // HTML asset: rewritten CSP + no-store + security headers
@@ -1003,7 +1079,9 @@ async fn test_devtools_asset_proxy_csp_and_path_traversal() {
         .clone()
         .oneshot(
             Request::builder()
-                .uri(format!("/api/browser/devtools/{dt_token}/devtools_app.html"))
+                .uri(format!(
+                    "/api/browser/devtools/{dt_token}/devtools_app.html"
+                ))
                 .body(Body::empty())
                 .unwrap(),
         )
@@ -1011,10 +1089,19 @@ async fn test_devtools_asset_proxy_csp_and_path_traversal() {
         .unwrap();
     assert_eq!(html_resp.status(), StatusCode::OK);
     assert_eq!(html_resp.headers().get(CACHE_CONTROL).unwrap(), "no-store");
-    assert_eq!(html_resp.headers().get("referrer-policy").unwrap(), "no-referrer");
-    assert_eq!(html_resp.headers().get("x-content-type-options").unwrap(), "nosniff");
+    assert_eq!(
+        html_resp.headers().get("referrer-policy").unwrap(),
+        "no-referrer"
+    );
+    assert_eq!(
+        html_resp.headers().get("x-content-type-options").unwrap(),
+        "nosniff"
+    );
     let html_body = String::from_utf8(
-        axum::body::to_bytes(html_resp.into_body(), 65536).await.unwrap().to_vec(),
+        axum::body::to_bytes(html_resp.into_body(), 65536)
+            .await
+            .unwrap()
+            .to_vec(),
     )
     .unwrap();
     assert!(html_body.contains("'self' ws: wss: ws://127.0.0.1:*"));
@@ -1024,14 +1111,19 @@ async fn test_devtools_asset_proxy_csp_and_path_traversal() {
         .clone()
         .oneshot(
             Request::builder()
-                .uri(format!("/api/browser/devtools/{dt_token}/panels/network/network.js"))
+                .uri(format!(
+                    "/api/browser/devtools/{dt_token}/panels/network/network.js"
+                ))
                 .body(Body::empty())
                 .unwrap(),
         )
         .await
         .unwrap();
     assert_eq!(js_resp.status(), StatusCode::OK);
-    assert_eq!(js_resp.headers().get(CACHE_CONTROL).unwrap(), "private, max-age=300");
+    assert_eq!(
+        js_resp.headers().get(CACHE_CONTROL).unwrap(),
+        "private, max-age=300"
+    );
 
     // Traversal rejected -> 400
     let trav_resp = app
@@ -1063,7 +1155,9 @@ async fn test_devtools_asset_proxy_csp_and_path_traversal() {
     let expired_resp = app
         .oneshot(
             Request::builder()
-                .uri(format!("/api/browser/devtools/{dt_token}/devtools_app.html"))
+                .uri(format!(
+                    "/api/browser/devtools/{dt_token}/devtools_app.html"
+                ))
                 .body(Body::empty())
                 .unwrap(),
         )
@@ -1101,13 +1195,19 @@ async fn test_devtools_ws_target_isolation_geometry_fence_and_revocation() {
         profile_epoch: 1,
         user_data_dir: tmp.path().to_path_buf(),
     });
-    let app = build_router_with_origins(state.clone(), vec![HeaderValue::from_static("http://127.0.0.1:5173")]);
+    let app = build_router_with_origins(
+        state.clone(),
+        vec![HeaderValue::from_static("http://127.0.0.1:5173")],
+    );
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     tokio::spawn(async move {
-        axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>())
-            .await
-            .unwrap();
+        axum::serve(
+            listener,
+            app.into_make_service_with_connect_info::<SocketAddr>(),
+        )
+        .await
+        .unwrap();
     });
 
     let sid = insert_running_session("dt-ws", false, "inc-ws", "TARGET-WS").await;
@@ -1125,62 +1225,85 @@ async fn test_devtools_ws_target_isolation_geometry_fence_and_revocation() {
         .await
         .unwrap();
     assert_eq!(cross_auth_resp.status(), StatusCode::FORBIDDEN);
-    let tok_a = mint_devtools_probe_token(&client, addr, &sid, &tokens[0], "viewer-a", &lease_token_a).await;
-    let tok_binary = mint_devtools_probe_token(&client, addr, &sid, &tokens[0], "viewer-a", &lease_token_a).await;
-    let tok_malformed = mint_devtools_probe_token(&client, addr, &sid, &tokens[0], "viewer-a", &lease_token_a).await;
-    let tok_batch = mint_devtools_probe_token(&client, addr, &sid, &tokens[0], "viewer-a", &lease_token_a).await;
-    let tok_upstream_binary = mint_devtools_probe_token(&client, addr, &sid, &tokens[0], "viewer-a", &lease_token_a).await;
-    let tok_dense = mint_devtools_probe_token(&client, addr, &sid, &tokens[0], "viewer-a", &lease_token_a).await;
-    let tok_scalar = mint_devtools_probe_token(&client, addr, &sid, &tokens[0], "viewer-a", &lease_token_a).await;
+    let tok_a =
+        mint_devtools_probe_token(&client, addr, &sid, &tokens[0], "viewer-a", &lease_token_a)
+            .await;
+    let tok_binary =
+        mint_devtools_probe_token(&client, addr, &sid, &tokens[0], "viewer-a", &lease_token_a)
+            .await;
+    let tok_malformed =
+        mint_devtools_probe_token(&client, addr, &sid, &tokens[0], "viewer-a", &lease_token_a)
+            .await;
+    let tok_batch =
+        mint_devtools_probe_token(&client, addr, &sid, &tokens[0], "viewer-a", &lease_token_a)
+            .await;
+    let tok_upstream_binary =
+        mint_devtools_probe_token(&client, addr, &sid, &tokens[0], "viewer-a", &lease_token_a)
+            .await;
+    let tok_dense =
+        mint_devtools_probe_token(&client, addr, &sid, &tokens[0], "viewer-a", &lease_token_a)
+            .await;
+    let tok_scalar =
+        mint_devtools_probe_token(&client, addr, &sid, &tokens[0], "viewer-a", &lease_token_a)
+            .await;
 
-    let (mut ws, _) = tokio_tungstenite::connect_async(format!("ws://{addr}/api/browser/devtools/{tok_a}/ws"))
-        .await
-        .expect("connect devtools ws");
+    let (mut ws, _) =
+        tokio_tungstenite::connect_async(format!("ws://{addr}/api/browser/devtools/{tok_a}/ws"))
+            .await
+            .expect("connect devtools ws");
 
     // Second WS with same token rejected with 409 Conflict
-    let dup = tokio_tungstenite::connect_async(format!("ws://{addr}/api/browser/devtools/{tok_a}/ws")).await;
+    let dup =
+        tokio_tungstenite::connect_async(format!("ws://{addr}/api/browser/devtools/{tok_a}/ws"))
+            .await;
     assert!(dup.is_err(), "duplicate WS for same token must be rejected");
     // Unsupported binary application frames terminate only their own socket.
-    let (mut binary_ws, _) =
-        tokio_tungstenite::connect_async(format!("ws://{addr}/api/browser/devtools/{tok_binary}/ws"))
+    let (mut binary_ws, _) = tokio_tungstenite::connect_async(format!(
+        "ws://{addr}/api/browser/devtools/{tok_binary}/ws"
+    ))
+    .await
+    .expect("connect binary-probe devtools ws");
+    let binary_first_evt =
+        tokio::time::timeout(std::time::Duration::from_secs(2), binary_ws.next())
             .await
-            .expect("connect binary-probe devtools ws");
-    let binary_first_evt = tokio::time::timeout(std::time::Duration::from_secs(2), binary_ws.next())
-        .await
-        .unwrap()
-        .unwrap()
-        .unwrap();
-    let binary_first_val: Value = serde_json::from_str(binary_first_evt.to_text().unwrap()).unwrap();
+            .unwrap()
+            .unwrap()
+            .unwrap();
+    let binary_first_val: Value =
+        serde_json::from_str(binary_first_evt.to_text().unwrap()).unwrap();
     assert_eq!(binary_first_val["method"], "Target.attachedToTarget");
     assert_eq!(binary_first_val["params"]["sessionId"], "WORKER-S1");
-    assert_eq!(binary_first_val["params"]["targetInfo"]["targetId"], "CHILD-WORKER");
-    binary_ws.send(WsMsg::Binary(vec![0, 1, 2].into())).await.unwrap();
+    assert_eq!(
+        binary_first_val["params"]["targetInfo"]["targetId"],
+        "CHILD-WORKER"
+    );
+    binary_ws
+        .send(WsMsg::Binary(vec![0, 1, 2].into()))
+        .await
+        .unwrap();
     let binary_closed = tokio::time::timeout(std::time::Duration::from_secs(2), binary_ws.next())
         .await
         .unwrap();
-    assert!(matches!(binary_closed, None | Some(Ok(WsMsg::Close(_))) | Some(Err(_))));
-    assert_devtools_client_frame_closes(
-        addr,
-        &tok_malformed,
-        WsMsg::Text("{".to_string().into()),
-    )
-    .await;
+    assert!(matches!(
+        binary_closed,
+        None | Some(Ok(WsMsg::Close(_))) | Some(Err(_))
+    ));
+    assert_devtools_client_frame_closes(addr, &tok_malformed, WsMsg::Text("{".to_string().into()))
+        .await;
     assert_devtools_client_frame_closes(
         addr,
         &tok_batch,
-        WsMsg::Text(json!([{"id": 1, "method": "Runtime.enable"}]).to_string().into()),
+        WsMsg::Text(
+            json!([{"id": 1, "method": "Runtime.enable"}])
+                .to_string()
+                .into(),
+        ),
     )
     .await;
     let dense_values = vec!["0"; 9_000].join(",");
-    let dense_message = format!(
-        r#"{{"id":77,"method":"Runtime.evaluate","params":{{"value":[{dense_values}]}}}}"#
-    );
-    assert_devtools_client_frame_closes(
-        addr,
-        &tok_dense,
-        WsMsg::Text(dense_message.into()),
-    )
-    .await;
+    let dense_message =
+        format!(r#"{{"id":77,"method":"Runtime.evaluate","params":{{"value":[{dense_values}]}}}}"#);
+    assert_devtools_client_frame_closes(addr, &tok_dense, WsMsg::Text(dense_message.into())).await;
     assert_devtools_client_frame_closes(
         addr,
         &tok_scalar,
@@ -1194,9 +1317,14 @@ async fn test_devtools_ws_target_isolation_geometry_fence_and_revocation() {
         closed_connections,
     )
     .await;
-    assert!(seen_methods.lock().contains(&"Runtime.triggerBinary".to_string()));
+    assert!(seen_methods
+        .lock()
+        .contains(&"Runtime.triggerBinary".to_string()));
     assert!(!seen_methods.lock().iter().any(|frame| {
-        matches!(frame.as_str(), "<binary>" | "<invalid-json>" | "<non-command>")
+        matches!(
+            frame.as_str(),
+            "<binary>" | "<invalid-json>" | "<non-command>"
+        )
     }));
 
     // Upstream foreign/unowned Target & ServiceWorker events suppressed; causally attached dedicated worker forwarded
@@ -1208,42 +1336,99 @@ async fn test_devtools_ws_target_isolation_geometry_fence_and_revocation() {
     let first_val: Value = serde_json::from_str(first_evt.to_text().unwrap()).unwrap();
     assert_eq!(first_val["method"], "Target.attachedToTarget");
     assert_eq!(first_val["params"]["sessionId"], "WORKER-S1");
-    assert_eq!(first_val["params"]["targetInfo"]["targetId"], "CHILD-WORKER");
+    assert_eq!(
+        first_val["params"]["targetInfo"]["targetId"],
+        "CHILD-WORKER"
+    );
     assert!(
-        seen_methods.lock().iter().any(|m| m == "Target.detachFromTarget"),
+        seen_methods
+            .lock()
+            .iter()
+            .any(|m| m == "Target.detachFromTarget"),
         "unowned service_worker/shared_worker attachments must be internally detached"
     );
     assert!(
-        !seen_methods.lock().iter().any(|m| m == "Runtime.runIfWaitingForDebugger" || m == "Target.closeTarget"),
+        !seen_methods
+            .lock()
+            .iter()
+            .any(|m| m == "Runtime.runIfWaitingForDebugger" || m == "Target.closeTarget"),
         "unowned attachments must never be resumed or closed"
     );
 
     // Protected effects and cross-target commands are rejected before reaching the peer.
     for (id, method, params) in [
         (1, "Emulation.clearDeviceMetricsOverride", json!({})),
-        (2, "Emulation.setDeviceMetricsOverride", json!({"width": 500, "height": 500, "deviceScaleFactor": 1, "mobile": false})),
+        (
+            2,
+            "Emulation.setDeviceMetricsOverride",
+            json!({"width": 500, "height": 500, "deviceScaleFactor": 1, "mobile": false}),
+        ),
         (3, "Browser.getVersion", json!({})),
         (4, "Target.getTargets", json!({})),
-        (5, "Target.sendMessageToTarget", json!({"sessionId": "x", "message": "{}"})),
-        (6, "Target.attachToTarget", json!({"targetId": "OTHER-TAB", "flatten": true})),
-        (7, "Page.setDownloadBehavior", json!({"behavior": "allow", "downloadPath": "/tmp/attacker"})),
+        (
+            5,
+            "Target.sendMessageToTarget",
+            json!({"sessionId": "x", "message": "{}"}),
+        ),
+        (
+            6,
+            "Target.attachToTarget",
+            json!({"targetId": "OTHER-TAB", "flatten": true}),
+        ),
+        (
+            7,
+            "Page.setDownloadBehavior",
+            json!({"behavior": "allow", "downloadPath": "/tmp/attacker"}),
+        ),
         (8, "ServiceWorker.stopAllWorkers", json!({})),
         (9, "ServiceWorker.enable", json!({})),
         (10, "Storage.getCookies", json!({})),
         (11, "Network.setCookie", json!({"name": "x", "value": "y"})),
-        (12, "BackgroundService.startObserving", json!({"service": "backgroundFetch"})),
-        (13, "BackgroundService.setRecording", json!({"service": "backgroundFetch", "shouldRecord": true})),
+        (
+            12,
+            "BackgroundService.startObserving",
+            json!({"service": "backgroundFetch"}),
+        ),
+        (
+            13,
+            "BackgroundService.setRecording",
+            json!({"service": "backgroundFetch", "shouldRecord": true}),
+        ),
         (17, "Target.setDiscoverTargets", json!({"discover": true})),
-        (18, "Target.autoAttachRelated", json!({"targetId": "TARGET-WS", "waitForDebuggerOnStart": false})),
-        (19, "Target.getTargetInfo", json!({"targetId": "FOREIGN-TAB"})),
-        (20, "Target.getTargetInfo", json!({"targetId": "UNOWNED-CREATED-WORKER"})),
-        (21, "Target.getTargetInfo", json!({"targetId": "FOREIGN-SW"})),
-        (22, "Target.attachToTarget", json!({"targetId": "UNOWNED-CREATED-WORKER", "flatten": true})),
+        (
+            18,
+            "Target.autoAttachRelated",
+            json!({"targetId": "TARGET-WS", "waitForDebuggerOnStart": false}),
+        ),
+        (
+            19,
+            "Target.getTargetInfo",
+            json!({"targetId": "FOREIGN-TAB"}),
+        ),
+        (
+            20,
+            "Target.getTargetInfo",
+            json!({"targetId": "UNOWNED-CREATED-WORKER"}),
+        ),
+        (
+            21,
+            "Target.getTargetInfo",
+            json!({"targetId": "FOREIGN-SW"}),
+        ),
+        (
+            22,
+            "Target.attachToTarget",
+            json!({"targetId": "UNOWNED-CREATED-WORKER", "flatten": true}),
+        ),
         (23, "Target.detachFromTarget", json!({"sessionId": "SW-S1"})),
     ] {
-        ws.send(WsMsg::Text(json!({"id": id, "method": method, "params": params}).to_string().into()))
-            .await
-            .unwrap();
+        ws.send(WsMsg::Text(
+            json!({"id": id, "method": method, "params": params})
+                .to_string()
+                .into(),
+        ))
+        .await
+        .unwrap();
         let reply = tokio::time::timeout(std::time::Duration::from_secs(2), ws.next())
             .await
             .unwrap()
@@ -1319,7 +1504,10 @@ async fn test_devtools_ws_target_isolation_geometry_fence_and_revocation() {
     let flattened_service_worker_value: Value =
         serde_json::from_str(flattened_service_worker_reply.to_text().unwrap()).unwrap();
     assert_eq!(flattened_service_worker_value["id"], 16);
-    assert_eq!(flattened_service_worker_value["sessionId"], "unknown-session");
+    assert_eq!(
+        flattened_service_worker_value["sessionId"],
+        "unknown-session"
+    );
     assert_eq!(flattened_service_worker_value["error"]["code"], -32601);
     assert!(flattened_service_worker_value.get("result").is_none());
 
@@ -1335,32 +1523,66 @@ async fn test_devtools_ws_target_isolation_geometry_fence_and_revocation() {
             "filter": [{"type": "service_worker", "exclude": false}, {"type": "page", "exclude": false}]
         }
     }).to_string().into())).await.unwrap();
-    let aa_reply = wait_cdp_response(&mut ws, 97, std::time::Duration::from_secs(2)).await.unwrap();
+    let aa_reply = wait_cdp_response(&mut ws, 97, std::time::Duration::from_secs(2))
+        .await
+        .unwrap();
     assert_eq!(aa_reply["result"]["ok"], true);
 
-    ws.send(WsMsg::Text(json!({"id": 98, "sessionId": "WORKER-S1", "method": "Runtime.enable"}).to_string().into())).await.unwrap();
-    let child_ok = wait_cdp_response(&mut ws, 98, std::time::Duration::from_secs(2)).await.unwrap();
+    ws.send(WsMsg::Text(
+        json!({"id": 98, "sessionId": "WORKER-S1", "method": "Runtime.enable"})
+            .to_string()
+            .into(),
+    ))
+    .await
+    .unwrap();
+    let child_ok = wait_cdp_response(&mut ws, 98, std::time::Duration::from_secs(2))
+        .await
+        .unwrap();
     assert_eq!(child_ok["result"]["ok"], true);
 
     // Nonlocal restrictions still apply on owned child sessions
-    ws.send(WsMsg::Text(json!({"id": 980, "sessionId": "WORKER-S1", "method": "ServiceWorker.stopAllWorkers"}).to_string().into())).await.unwrap();
-    let child_sw_err = wait_cdp_response(&mut ws, 980, std::time::Duration::from_secs(2)).await.unwrap();
+    ws.send(WsMsg::Text(
+        json!({"id": 980, "sessionId": "WORKER-S1", "method": "ServiceWorker.stopAllWorkers"})
+            .to_string()
+            .into(),
+    ))
+    .await
+    .unwrap();
+    let child_sw_err = wait_cdp_response(&mut ws, 980, std::time::Duration::from_secs(2))
+        .await
+        .unwrap();
     assert_eq!(child_sw_err["error"]["code"], -32601);
     ws.send(WsMsg::Text(json!({"id": 981, "sessionId": "WORKER-S1", "method": "Page.setDownloadBehavior", "params": {"behavior": "allow", "downloadPath": "/tmp/x"}}).to_string().into())).await.unwrap();
-    let child_dl_err = wait_cdp_response(&mut ws, 981, std::time::Duration::from_secs(2)).await.unwrap();
+    let child_dl_err = wait_cdp_response(&mut ws, 981, std::time::Duration::from_secs(2))
+        .await
+        .unwrap();
     assert_eq!(child_dl_err["error"]["code"], -32601);
 
     // Detach owned child session and confirm it stays permanently denied
     ws.send(WsMsg::Text(json!({"id": 982, "method": "Target.detachFromTarget", "params": {"sessionId": "WORKER-S1"}}).to_string().into())).await.unwrap();
-    let detach_ok = wait_cdp_response(&mut ws, 982, std::time::Duration::from_secs(2)).await.unwrap();
-    assert_eq!(detach_ok["result"]["ok"], true);
-    ws.send(WsMsg::Text(json!({"id": 983, "sessionId": "WORKER-S1", "method": "Runtime.enable"}).to_string().into())).await.unwrap();
-    let detached_err = wait_cdp_response(&mut ws, 983, std::time::Duration::from_secs(2)).await.unwrap();
-    assert_eq!(detached_err["error"]["code"], -32601);
-
-    ws.send(WsMsg::Text(json!({"id": 99, "method": "Runtime.enable"}).to_string().into()))
+    let detach_ok = wait_cdp_response(&mut ws, 982, std::time::Duration::from_secs(2))
         .await
         .unwrap();
+    assert_eq!(detach_ok["result"]["ok"], true);
+    ws.send(WsMsg::Text(
+        json!({"id": 983, "sessionId": "WORKER-S1", "method": "Runtime.enable"})
+            .to_string()
+            .into(),
+    ))
+    .await
+    .unwrap();
+    let detached_err = wait_cdp_response(&mut ws, 983, std::time::Duration::from_secs(2))
+        .await
+        .unwrap();
+    assert_eq!(detached_err["error"]["code"], -32601);
+
+    ws.send(WsMsg::Text(
+        json!({"id": 99, "method": "Runtime.enable"})
+            .to_string()
+            .into(),
+    ))
+    .await
+    .unwrap();
     let ok_reply = tokio::time::timeout(std::time::Duration::from_secs(2), ws.next())
         .await
         .unwrap()
@@ -1394,7 +1616,10 @@ async fn test_devtools_ws_target_isolation_geometry_fence_and_revocation() {
     );
 
     // Session input_available remains true
-    let snap = global_session_registry().snapshot(&sid, "dt-ws").await.unwrap();
+    let snap = global_session_registry()
+        .snapshot(&sid, "dt-ws")
+        .await
+        .unwrap();
     assert!(snap.dto.input_available, "input_available must stay true");
 
     // Single-session auth revocation (DELETE /api/auth/sessions/auth-a) closes auth-a WS
@@ -1406,44 +1631,63 @@ async fn test_devtools_ws_target_isolation_geometry_fence_and_revocation() {
         .await
         .unwrap();
     assert_eq!(revoke_resp.status(), StatusCode::NO_CONTENT);
-    let closed = tokio::time::timeout(std::time::Duration::from_secs(2), ws.next()).await.unwrap();
-    assert!(matches!(closed, None | Some(Ok(WsMsg::Close(_))) | Some(Err(_))));
+    let closed = tokio::time::timeout(std::time::Duration::from_secs(2), ws.next())
+        .await
+        .unwrap();
+    assert!(matches!(
+        closed,
+        None | Some(Ok(WsMsg::Close(_))) | Some(Err(_))
+    ));
     pair_a.release().await;
 
     // auth-b admits its own viewer, acquires control, mints DevTools, and continues
     let pair_b = admit_paired_viewer("dt-ws", "auth-b", &sid, "viewer-b", "inc-ws").await;
     let lease_token_b = acquire_control_http(&client, addr, &sid, &tokens[1], "viewer-b").await;
-    let tok_b = mint_devtools_probe_token(&client, addr, &sid, &tokens[1], "viewer-b", &lease_token_b).await;
+    let tok_b =
+        mint_devtools_probe_token(&client, addr, &sid, &tokens[1], "viewer-b", &lease_token_b)
+            .await;
     let (mut survivor_ws, _) =
         tokio_tungstenite::connect_async(format!("ws://{addr}/api/browser/devtools/{tok_b}/ws"))
             .await
             .expect("connect auth-b survivor devtools ws");
-    let survivor_first_evt = tokio::time::timeout(std::time::Duration::from_secs(2), survivor_ws.next())
-        .await
-        .unwrap()
-        .unwrap()
-        .unwrap();
-    let survivor_first_val: Value = serde_json::from_str(survivor_first_evt.to_text().unwrap()).unwrap();
+    let survivor_first_evt =
+        tokio::time::timeout(std::time::Duration::from_secs(2), survivor_ws.next())
+            .await
+            .unwrap()
+            .unwrap()
+            .unwrap();
+    let survivor_first_val: Value =
+        serde_json::from_str(survivor_first_evt.to_text().unwrap()).unwrap();
     assert_eq!(survivor_first_val["method"], "Target.attachedToTarget");
     assert_eq!(survivor_first_val["params"]["sessionId"], "WORKER-S1");
-    assert_eq!(survivor_first_val["params"]["targetInfo"]["targetId"], "CHILD-WORKER");
+    assert_eq!(
+        survivor_first_val["params"]["targetInfo"]["targetId"],
+        "CHILD-WORKER"
+    );
     let methods_before_b = seen_methods.lock().len();
     survivor_ws
-        .send(WsMsg::Text(json!({"id": 100, "method": "Runtime.enable"}).to_string().into()))
+        .send(WsMsg::Text(
+            json!({"id": 100, "method": "Runtime.enable"})
+                .to_string()
+                .into(),
+        ))
         .await
         .unwrap();
-    let survivor_reply = tokio::time::timeout(std::time::Duration::from_secs(2), survivor_ws.next())
-        .await
-        .unwrap()
-        .unwrap()
-        .unwrap();
+    let survivor_reply =
+        tokio::time::timeout(std::time::Duration::from_secs(2), survivor_ws.next())
+            .await
+            .unwrap()
+            .unwrap()
+            .unwrap();
     let survivor_value: Value = serde_json::from_str(survivor_reply.to_text().unwrap()).unwrap();
     assert_eq!(survivor_value["id"], 100);
     assert_eq!(survivor_value["result"]["ok"], true);
     assert!(seen_methods.lock()[methods_before_b..].contains(&"Runtime.enable".to_string()));
 
     let b_asset = client
-        .get(format!("http://{addr}/api/browser/devtools/{tok_b}/devtools_app.html"))
+        .get(format!(
+            "http://{addr}/api/browser/devtools/{tok_b}/devtools_app.html"
+        ))
         .send()
         .await
         .unwrap();
@@ -1458,10 +1702,17 @@ async fn test_devtools_ws_target_isolation_geometry_fence_and_revocation() {
         .await
         .unwrap();
     let survivor_closed =
-        tokio::time::timeout(std::time::Duration::from_secs(2), survivor_ws.next()).await.unwrap();
-    assert!(matches!(survivor_closed, None | Some(Ok(WsMsg::Close(_))) | Some(Err(_))));
+        tokio::time::timeout(std::time::Duration::from_secs(2), survivor_ws.next())
+            .await
+            .unwrap();
+    assert!(matches!(
+        survivor_closed,
+        None | Some(Ok(WsMsg::Close(_))) | Some(Err(_))
+    ));
     let b_after = client
-        .get(format!("http://{addr}/api/browser/devtools/{tok_b}/devtools_app.html"))
+        .get(format!(
+            "http://{addr}/api/browser/devtools/{tok_b}/devtools_app.html"
+        ))
         .send()
         .await
         .unwrap();
@@ -1495,13 +1746,19 @@ async fn test_devtools_ws_enforces_max_concurrent_connections() {
         profile_epoch: 1,
         user_data_dir: tmp.path().to_path_buf(),
     });
-    let app = build_router_with_origins(state, vec![HeaderValue::from_static("http://127.0.0.1:5173")]);
+    let app = build_router_with_origins(
+        state,
+        vec![HeaderValue::from_static("http://127.0.0.1:5173")],
+    );
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     tokio::spawn(async move {
-        axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>())
-            .await
-            .unwrap();
+        axum::serve(
+            listener,
+            app.into_make_service_with_connect_info::<SocketAddr>(),
+        )
+        .await
+        .unwrap();
     });
 
     let sid = insert_running_session("dt-max", false, "inc-max", "TARGET-MAX").await;
@@ -1510,16 +1767,21 @@ async fn test_devtools_ws_enforces_max_concurrent_connections() {
     let lease_token = acquire_control_http(&client, addr, &sid, &tok, "viewer-max").await;
     let mut sockets = Vec::new();
     for _ in 0..4 {
-        let t = mint_devtools_probe_token(&client, addr, &sid, &tok, "viewer-max", &lease_token).await;
-        let (ws, _) = tokio_tungstenite::connect_async(format!("ws://{addr}/api/browser/devtools/{t}/ws"))
-            .await
-            .unwrap();
+        let t =
+            mint_devtools_probe_token(&client, addr, &sid, &tok, "viewer-max", &lease_token).await;
+        let (ws, _) =
+            tokio_tungstenite::connect_async(format!("ws://{addr}/api/browser/devtools/{t}/ws"))
+                .await
+                .unwrap();
         sockets.push(ws);
     }
-    let fifth_tok = mint_devtools_probe_token(&client, addr, &sid, &tok, "viewer-max", &lease_token).await;
-    let err = tokio_tungstenite::connect_async(format!("ws://{addr}/api/browser/devtools/{fifth_tok}/ws"))
-        .await
-        .unwrap_err();
+    let fifth_tok =
+        mint_devtools_probe_token(&client, addr, &sid, &tok, "viewer-max", &lease_token).await;
+    let err = tokio_tungstenite::connect_async(format!(
+        "ws://{addr}/api/browser/devtools/{fifth_tok}/ws"
+    ))
+    .await
+    .unwrap_err();
     let tokio_tungstenite::tungstenite::Error::Http(resp) = err else {
         panic!("expected HTTP 429 rejection, got {err:?}");
     };
@@ -1540,16 +1802,17 @@ async fn test_real_chromium_devtools_and_native_host_downloads() {
     // The exact filePath assertion below is a real-Chromium qualification lane:
     // CDP permits filePath to be omitted on other platforms.
 
-    let chromium_path = match dam_hopper_server::browser_host::process::find_browser_executable(None) {
-        Ok(path) => path,
-        Err(error) if std::env::var("DAM_HOPPER_REQUIRE_BROWSER").as_deref() == Ok("1") => {
-            panic!("DAM_HOPPER_REQUIRE_BROWSER=1 is set but no browser was found: {error}");
-        }
-        Err(error) => {
-            eprintln!("SKIP: No configured Chrome/Chromium executable: {error}");
-            return;
-        }
-    };
+    let chromium_path =
+        match dam_hopper_server::browser_host::process::find_browser_executable(None) {
+            Ok(path) => path,
+            Err(error) if std::env::var("DAM_HOPPER_REQUIRE_BROWSER").as_deref() == Ok("1") => {
+                panic!("DAM_HOPPER_REQUIRE_BROWSER=1 is set but no browser was found: {error}");
+            }
+            Err(error) => {
+                eprintln!("SKIP: No configured Chrome/Chromium executable: {error}");
+                return;
+            }
+        };
 
     let tmp = tempdir().unwrap();
     let dl_dir = tmp.path().join("native-downloads");
@@ -1688,7 +1951,9 @@ async fn test_real_chromium_devtools_and_native_host_downloads() {
         );
     let site_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let site_port = site_listener.local_addr().unwrap().port();
-    tokio::spawn(async move { axum::serve(site_listener, site_router).await.unwrap(); });
+    tokio::spawn(async move {
+        axum::serve(site_listener, site_router).await.unwrap();
+    });
 
     let browser_cfg = BrowserHostConfig {
         enabled: true,
@@ -1702,13 +1967,19 @@ async fn test_real_chromium_devtools_and_native_host_downloads() {
     let (auth_service, tok) = make_user_token("dt-real", UserRole::Admin);
     let state = create_test_state(tmp.path().to_path_buf(), None, Some(browser_cfg))
         .with_auth_service(Arc::new(auth_service));
-    let app = build_router_with_origins(state.clone(), vec![HeaderValue::from_static("http://127.0.0.1:5173")]);
+    let app = build_router_with_origins(
+        state.clone(),
+        vec![HeaderValue::from_static("http://127.0.0.1:5173")],
+    );
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     tokio::spawn(async move {
-        axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>())
-            .await
-            .unwrap();
+        axum::serve(
+            listener,
+            app.into_make_service_with_connect_info::<SocketAddr>(),
+        )
+        .await
+        .unwrap();
     });
 
     let client = reqwest::Client::new();
@@ -1734,7 +2005,9 @@ async fn test_real_chromium_devtools_and_native_host_downloads() {
             .text()
             .await
             .unwrap_or_else(|error| format!("<failed to read response body: {error}>"));
-        panic!("expected browser session creation to return 201, got {create_status}: {error_body}");
+        panic!(
+            "expected browser session creation to return 201, got {create_status}: {error_body}"
+        );
     }
     let created = resp_json(create_resp).await;
     let sid = created["browserSessionId"].as_str().unwrap().to_string();
@@ -1743,68 +2016,135 @@ async fn test_real_chromium_devtools_and_native_host_downloads() {
     let lease_token = acquire_control_http(&client, addr, &sid, &tok, "viewer-real").await;
 
     // 1. Mint DevTools lease and fetch real Chromium devtools_app.html
-    let dt_tok = mint_devtools_probe_token(&client, addr, &sid, &tok, "viewer-real", &lease_token).await;
+    let dt_tok =
+        mint_devtools_probe_token(&client, addr, &sid, &tok, "viewer-real", &lease_token).await;
     let dt_html = client
-        .get(format!("http://{addr}/api/browser/devtools/{dt_tok}/devtools_app.html"))
+        .get(format!(
+            "http://{addr}/api/browser/devtools/{dt_tok}/devtools_app.html"
+        ))
         .send()
         .await
         .unwrap();
     assert_eq!(dt_html.status(), StatusCode::OK);
     let html_txt = dt_html.text().await.unwrap();
-    assert!(html_txt.contains("devtools_app"), "must serve real Chromium devtools_app.html");
+    assert!(
+        html_txt.contains("devtools_app"),
+        "must serve real Chromium devtools_app.html"
+    );
     assert!(html_txt.contains("'self' ws: wss: ws://127.0.0.1:*"));
 
     let module = client
-        .get(format!("http://{addr}/api/browser/devtools/{dt_tok}/panels/network/network.js"))
+        .get(format!(
+            "http://{addr}/api/browser/devtools/{dt_tok}/panels/network/network.js"
+        ))
         .send()
         .await
         .unwrap();
     assert_eq!(module.status(), StatusCode::OK);
-    assert_eq!(module.headers().get(CACHE_CONTROL).unwrap(), "private, max-age=300");
-    assert!(module.headers().get(CONTENT_TYPE).unwrap().to_str().unwrap().contains("javascript"));
-    assert!(!module.bytes().await.unwrap().is_empty(), "Chromium module must not be empty");
+    assert_eq!(
+        module.headers().get(CACHE_CONTROL).unwrap(),
+        "private, max-age=300"
+    );
+    assert!(module
+        .headers()
+        .get(CONTENT_TYPE)
+        .unwrap()
+        .to_str()
+        .unwrap()
+        .contains("javascript"));
+    assert!(
+        !module.bytes().await.unwrap().is_empty(),
+        "Chromium module must not be empty"
+    );
 
     // 2. Connect WS, trigger console log + blocked geometry command
-    let (mut ws, _) = tokio_tungstenite::connect_async(format!("ws://{addr}/api/browser/devtools/{dt_tok}/ws"))
-        .await
-        .expect("connect real chromium devtools ws");
-    ws.send(WsMsg::Text(json!({"id": 1, "method": "Runtime.enable"}).to_string().into())).await.unwrap();
-    ws.send(WsMsg::Text(json!({"id": 2, "method": "Emulation.clearDeviceMetricsOverride"}).to_string().into())).await.unwrap();
+    let (mut ws, _) =
+        tokio_tungstenite::connect_async(format!("ws://{addr}/api/browser/devtools/{dt_tok}/ws"))
+            .await
+            .expect("connect real chromium devtools ws");
+    ws.send(WsMsg::Text(
+        json!({"id": 1, "method": "Runtime.enable"})
+            .to_string()
+            .into(),
+    ))
+    .await
+    .unwrap();
+    ws.send(WsMsg::Text(
+        json!({"id": 2, "method": "Emulation.clearDeviceMetricsOverride"})
+            .to_string()
+            .into(),
+    ))
+    .await
+    .unwrap();
     ws.send(WsMsg::Text(json!({"id": 3, "method": "Runtime.evaluate", "params": {"expression": "console.log('devtools-console-ok')"}}).to_string().into())).await.unwrap();
 
     let mut saw_geometry_reject = false;
     let mut saw_console = false;
     let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(5);
     while tokio::time::Instant::now() < deadline && !(saw_geometry_reject && saw_console) {
-        if let Ok(Some(Ok(WsMsg::Text(txt)))) = tokio::time::timeout(std::time::Duration::from_secs(2), ws.next()).await {
+        if let Ok(Some(Ok(WsMsg::Text(txt)))) =
+            tokio::time::timeout(std::time::Duration::from_secs(2), ws.next()).await
+        {
             let v: Value = serde_json::from_str(&txt).unwrap();
             if v.get("id") == Some(&json!(2)) && v.pointer("/error/code") == Some(&json!(-32601)) {
                 saw_geometry_reject = true;
             }
-            if v.get("method") == Some(&json!("Runtime.consoleAPICalled")) && txt.contains("devtools-console-ok") {
+            if v.get("method") == Some(&json!("Runtime.consoleAPICalled"))
+                && txt.contains("devtools-console-ok")
+            {
                 saw_console = true;
             }
         }
     }
-    assert!(saw_geometry_reject, "Emulation.clearDeviceMetricsOverride must return -32601");
-    assert!(saw_console, "must receive Runtime.consoleAPICalled over DevTools WS");
+    assert!(
+        saw_geometry_reject,
+        "Emulation.clearDeviceMetricsOverride must return -32601"
+    );
+    assert!(
+        saw_console,
+        "must receive Runtime.consoleAPICalled over DevTools WS"
+    );
 
     // 3. Trigger data:, http:, and blob: downloads and verify files land in XDG_DOWNLOAD_DIR
     for (expr, file_name, expected_content) in [
-        ("document.getElementById('dl-data').click()", "data-dl.txt", "hello-data-dl"),
-        ("document.getElementById('dl-http').click()", "http-dl.bin", "hello-http-dl"),
-        ("window.triggerBlobDownload()", "blob-dl.txt", "hello-blob-dl"),
+        (
+            "document.getElementById('dl-data').click()",
+            "data-dl.txt",
+            "hello-data-dl",
+        ),
+        (
+            "document.getElementById('dl-http').click()",
+            "http-dl.bin",
+            "hello-http-dl",
+        ),
+        (
+            "window.triggerBlobDownload()",
+            "blob-dl.txt",
+            "hello-blob-dl",
+        ),
     ] {
-        ws.send(WsMsg::Text(json!({"id": 10, "method": "Runtime.evaluate", "params": {"expression": expr}}).to_string().into())).await.unwrap();
+        ws.send(WsMsg::Text(
+            json!({"id": 10, "method": "Runtime.evaluate", "params": {"expression": expr}})
+                .to_string()
+                .into(),
+        ))
+        .await
+        .unwrap();
         let path = dl_dir.join(file_name);
         let wait_dl = tokio::time::Instant::now() + std::time::Duration::from_secs(8);
         while tokio::time::Instant::now() < wait_dl {
-            if path.is_file() && std::fs::read_to_string(&path).ok().as_deref() == Some(expected_content) {
+            if path.is_file()
+                && std::fs::read_to_string(&path).ok().as_deref() == Some(expected_content)
+            {
                 break;
             }
             tokio::time::sleep(std::time::Duration::from_millis(100)).await;
         }
-        assert_eq!(std::fs::read_to_string(&path).unwrap(), expected_content, "missing native download {file_name}");
+        assert_eq!(
+            std::fs::read_to_string(&path).unwrap(),
+            expected_content,
+            "missing native download {file_name}"
+        );
     }
 
     // 4. Verify BrowserSessionDto.lastDownload reports completed and inputAvailable stays true
@@ -1822,7 +2162,9 @@ async fn test_real_chromium_devtools_and_native_host_downloads() {
         .await;
         if dto.pointer("/lastDownload/state") == Some(&json!("completed"))
             && dto.pointer("/lastDownload/suggestedFilename") == Some(&json!("blob-dl.txt"))
-            && dto.pointer("/lastDownload/filePath").and_then(Value::as_str)
+            && dto
+                .pointer("/lastDownload/filePath")
+                .and_then(Value::as_str)
                 == dl_dir.join("blob-dl.txt").to_str()
         {
             final_dto = dto;
@@ -1830,9 +2172,14 @@ async fn test_real_chromium_devtools_and_native_host_downloads() {
         }
         tokio::time::sleep(std::time::Duration::from_millis(100)).await;
     }
-    assert_eq!(final_dto.pointer("/lastDownload/state"), Some(&json!("completed")));
     assert_eq!(
-        final_dto.pointer("/lastDownload/filePath").and_then(Value::as_str),
+        final_dto.pointer("/lastDownload/state"),
+        Some(&json!("completed"))
+    );
+    assert_eq!(
+        final_dto
+            .pointer("/lastDownload/filePath")
+            .and_then(Value::as_str),
         dl_dir.join("blob-dl.txt").to_str(),
         "completed download must report its native host path"
     );
@@ -1868,15 +2215,24 @@ async fn test_real_chromium_devtools_and_native_host_downloads() {
             return true;
         }})()"#,
     );
-    ws.send(WsMsg::Text(json!({
-        "id": 20,
-        "method": "Runtime.evaluate",
-        "params": { "expression": attach_same_process_eval, "returnByValue": true }
-    }).to_string().into())).await.unwrap();
-    let attach_response = wait_cdp_response(
-        &mut ws, 20, std::time::Duration::from_secs(3),
-    ).await.expect("receive synchronous same-process iframe attachment evaluation");
-    assert_eq!(attach_response.pointer("/result/result/value"), Some(&json!(true)));
+    ws.send(WsMsg::Text(
+        json!({
+            "id": 20,
+            "method": "Runtime.evaluate",
+            "params": { "expression": attach_same_process_eval, "returnByValue": true }
+        })
+        .to_string()
+        .into(),
+    ))
+    .await
+    .unwrap();
+    let attach_response = wait_cdp_response(&mut ws, 20, std::time::Duration::from_secs(3))
+        .await
+        .expect("receive synchronous same-process iframe attachment evaluation");
+    assert_eq!(
+        attach_response.pointer("/result/result/value"),
+        Some(&json!(true))
+    );
 
     let mut same_proc_ready = false;
     for id in 21..=40 {
@@ -1885,28 +2241,37 @@ async fn test_real_chromium_devtools_and_native_host_downloads() {
             "method": "Runtime.evaluate",
             "params": { "expression": "window.__sameProcPhase === 'initial'", "returnByValue": true }
         }).to_string().into())).await.unwrap();
-        let response = wait_cdp_response(
-            &mut ws, id, std::time::Duration::from_secs(1),
-        ).await.expect("receive same-process readiness poll");
+        let response = wait_cdp_response(&mut ws, id, std::time::Duration::from_secs(1))
+            .await
+            .expect("receive same-process readiness poll");
         if response.pointer("/result/result/value") == Some(&json!(true)) {
             same_proc_ready = true;
             break;
         }
         tokio::time::sleep(std::time::Duration::from_millis(100)).await;
     }
-    assert!(same_proc_ready, "same-process child did not post its readiness message");
+    assert!(
+        same_proc_ready,
+        "same-process child did not post its readiness message"
+    );
 
     let trigger_same_proc_download = format!(
         "window.__oopifFrame.contentWindow.postMessage({{kind:'same-process-download',nonce:'{nonce}',phase:'initial'}}, 'http://127.0.0.1:{site_port}')",
     );
-    ws.send(WsMsg::Text(json!({
-        "id": 41,
-        "method": "Runtime.evaluate",
-        "params": { "expression": trigger_same_proc_download, "returnByValue": true }
-    }).to_string().into())).await.unwrap();
-    wait_cdp_response(
-        &mut ws, 41, std::time::Duration::from_secs(3),
-    ).await.expect("receive same-process download trigger");
+    ws.send(WsMsg::Text(
+        json!({
+            "id": 41,
+            "method": "Runtime.evaluate",
+            "params": { "expression": trigger_same_proc_download, "returnByValue": true }
+        })
+        .to_string()
+        .into(),
+    ))
+    .await
+    .unwrap();
+    wait_cdp_response(&mut ws, 41, std::time::Duration::from_secs(3))
+        .await
+        .expect("receive same-process download trigger");
 
     let same_proc_path = dl_dir.join("same-proc-dl.bin");
     let same_proc_deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(8);
@@ -1919,22 +2284,34 @@ async fn test_real_chromium_devtools_and_native_host_downloads() {
                 .send()
                 .await
                 .unwrap(),
-        ).await;
+        )
+        .await;
         same_proc_dto = dto;
-        if std::fs::read_to_string(&same_proc_path).ok().as_deref() == Some("hello-same-process-download")
+        if std::fs::read_to_string(&same_proc_path).ok().as_deref()
+            == Some("hello-same-process-download")
             && same_proc_dto.pointer("/lastDownload/state") == Some(&json!("completed"))
-            && same_proc_dto.pointer("/lastDownload/suggestedFilename") == Some(&json!("same-proc-dl.bin"))
-            && same_proc_dto.pointer("/lastDownload/filePath").and_then(Value::as_str) == same_proc_path.to_str()
+            && same_proc_dto.pointer("/lastDownload/suggestedFilename")
+                == Some(&json!("same-proc-dl.bin"))
+            && same_proc_dto
+                .pointer("/lastDownload/filePath")
+                .and_then(Value::as_str)
+                == same_proc_path.to_str()
         {
             break;
         }
         tokio::time::sleep(std::time::Duration::from_millis(100)).await;
     }
-    let same_proc_guid = same_proc_dto.pointer("/lastDownload/guid").and_then(Value::as_str).map(str::to_string);
+    let same_proc_guid = same_proc_dto
+        .pointer("/lastDownload/guid")
+        .and_then(Value::as_str)
+        .map(str::to_string);
     assert!(
         same_proc_dto.pointer("/lastDownload/state") == Some(&json!("completed"))
-            && same_proc_dto.pointer("/lastDownload/suggestedFilename") == Some(&json!("same-proc-dl.bin"))
-            && same_proc_guid.as_deref().is_some_and(|guid| guid != parent_download_guid),
+            && same_proc_dto.pointer("/lastDownload/suggestedFilename")
+                == Some(&json!("same-proc-dl.bin"))
+            && same_proc_guid
+                .as_deref()
+                .is_some_and(|guid| guid != parent_download_guid),
         "same-process child download failed: {same_proc_dto}"
     );
 
@@ -1942,62 +2319,94 @@ async fn test_real_chromium_devtools_and_native_host_downloads() {
     let navigate_to_oopif = format!(
         "window.__oopifFrame.src = 'http://localhost:{site_port}/child?nonce=' + encodeURIComponent('{nonce}'); true",
     );
-    ws.send(WsMsg::Text(json!({
-        "id": 42,
-        "method": "Runtime.evaluate",
-        "params": { "expression": navigate_to_oopif, "returnByValue": true }
-    }).to_string().into())).await.unwrap();
-    wait_cdp_response(
-        &mut ws, 42, std::time::Duration::from_secs(3),
-    ).await.expect("navigate same-process iframe to OOPIF");
+    ws.send(WsMsg::Text(
+        json!({
+            "id": 42,
+            "method": "Runtime.evaluate",
+            "params": { "expression": navigate_to_oopif, "returnByValue": true }
+        })
+        .to_string()
+        .into(),
+    ))
+    .await
+    .unwrap();
+    wait_cdp_response(&mut ws, 42, std::time::Duration::from_secs(3))
+        .await
+        .expect("navigate same-process iframe to OOPIF");
 
     let mut child_ready = false;
     for id in 43..=62 {
-        ws.send(WsMsg::Text(json!({
-            "id": id,
-            "method": "Runtime.evaluate",
-            "params": { "expression": "window.__oopifReady === true", "returnByValue": true }
-        }).to_string().into())).await.unwrap();
-        let response = wait_cdp_response(
-            &mut ws, id, std::time::Duration::from_secs(1),
-        ).await.expect("receive synchronous OOPIF readiness poll");
+        ws.send(WsMsg::Text(
+            json!({
+                "id": id,
+                "method": "Runtime.evaluate",
+                "params": { "expression": "window.__oopifReady === true", "returnByValue": true }
+            })
+            .to_string()
+            .into(),
+        ))
+        .await
+        .unwrap();
+        let response = wait_cdp_response(&mut ws, id, std::time::Duration::from_secs(1))
+            .await
+            .expect("receive synchronous OOPIF readiness poll");
         if response.pointer("/result/result/value") == Some(&json!(true)) {
             child_ready = true;
             break;
         }
         tokio::time::sleep(std::time::Duration::from_millis(100)).await;
     }
-    assert!(child_ready, "cross-origin child did not post its nonce-bound readiness message");
+    assert!(
+        child_ready,
+        "cross-origin child did not post its nonce-bound readiness message"
+    );
 
     let sop_check = r#"(() => {
         try { void window.__oopifFrame.contentWindow.document; return false; }
         catch (error) { return error.name === 'SecurityError'; }
     })()"#;
-    ws.send(WsMsg::Text(json!({
-        "id": 63,
-        "method": "Runtime.evaluate",
-        "params": { "expression": sop_check, "returnByValue": true }
-    }).to_string().into())).await.unwrap();
-    let sop_response = wait_cdp_response(
-        &mut ws, 63, std::time::Duration::from_secs(3),
-    ).await.expect("receive synchronous cross-origin policy check");
-    assert_eq!(sop_response.pointer("/result/result/value"), Some(&json!(true)),
-        "localhost iframe must be cross-origin to its 127.0.0.1 parent: {sop_response}");
+    ws.send(WsMsg::Text(
+        json!({
+            "id": 63,
+            "method": "Runtime.evaluate",
+            "params": { "expression": sop_check, "returnByValue": true }
+        })
+        .to_string()
+        .into(),
+    ))
+    .await
+    .unwrap();
+    let sop_response = wait_cdp_response(&mut ws, 63, std::time::Duration::from_secs(3))
+        .await
+        .expect("receive synchronous cross-origin policy check");
+    assert_eq!(
+        sop_response.pointer("/result/result/value"),
+        Some(&json!(true)),
+        "localhost iframe must be cross-origin to its 127.0.0.1 parent: {sop_response}"
+    );
 
     let trigger_oopif_download = format!(
         "window.__oopifFrame.contentWindow.postMessage({{kind:'download',nonce:'{nonce}'}}, 'http://localhost:{site_port}')",
     );
-    ws.send(WsMsg::Text(json!({
-        "id": 64,
-        "method": "Runtime.evaluate",
-        "params": { "expression": trigger_oopif_download, "returnByValue": true }
-    }).to_string().into())).await.unwrap();
-    let oopif_trigger_response = wait_cdp_response(
-        &mut ws, 64, std::time::Duration::from_secs(3),
-    ).await.expect("receive OOPIF download trigger");
+    ws.send(WsMsg::Text(
+        json!({
+            "id": 64,
+            "method": "Runtime.evaluate",
+            "params": { "expression": trigger_oopif_download, "returnByValue": true }
+        })
+        .to_string()
+        .into(),
+    ))
+    .await
+    .unwrap();
+    let oopif_trigger_response = wait_cdp_response(&mut ws, 64, std::time::Duration::from_secs(3))
+        .await
+        .expect("receive OOPIF download trigger");
     assert!(
         oopif_trigger_response.get("error").is_none()
-            && oopif_trigger_response.pointer("/result/exceptionDetails").is_none(),
+            && oopif_trigger_response
+                .pointer("/result/exceptionDetails")
+                .is_none(),
         "OOPIF download trigger failed: {oopif_trigger_response}"
     );
 
@@ -2012,19 +2421,26 @@ async fn test_real_chromium_devtools_and_native_host_downloads() {
                 .send()
                 .await
                 .unwrap(),
-        ).await;
+        )
+        .await;
         oopif_dto = dto;
         if std::fs::read_to_string(&oopif_path).ok().as_deref() == Some("hello-oopif-download")
             && oopif_dto.pointer("/lastDownload/state") == Some(&json!("completed"))
             && oopif_dto.pointer("/lastDownload/suggestedFilename") == Some(&json!("oopif-dl.bin"))
-            && oopif_dto.pointer("/lastDownload/filePath").and_then(Value::as_str) == oopif_path.to_str()
+            && oopif_dto
+                .pointer("/lastDownload/filePath")
+                .and_then(Value::as_str)
+                == oopif_path.to_str()
         {
             break;
         }
         tokio::time::sleep(std::time::Duration::from_millis(100)).await;
     }
     let oopif_file = std::fs::read_to_string(&oopif_path).ok();
-    let child_download_guid = oopif_dto.pointer("/lastDownload/guid").and_then(Value::as_str).map(str::to_string);
+    let child_download_guid = oopif_dto
+        .pointer("/lastDownload/guid")
+        .and_then(Value::as_str)
+        .map(str::to_string);
     let payload_request_count = oopif_payload_requests.load(Ordering::SeqCst);
     assert!(
         oopif_dto.pointer("/lastDownload/state") == Some(&json!("completed"))
@@ -2040,14 +2456,20 @@ async fn test_real_chromium_devtools_and_native_host_downloads() {
     let return_to_same_process = format!(
         "window.__oopifFrame.src = 'http://127.0.0.1:{site_port}/same-process-child?nonce=' + encodeURIComponent('{nonce}') + '&phase=return'; true",
     );
-    ws.send(WsMsg::Text(json!({
-        "id": 65,
-        "method": "Runtime.evaluate",
-        "params": { "expression": return_to_same_process, "returnByValue": true }
-    }).to_string().into())).await.unwrap();
-    wait_cdp_response(
-        &mut ws, 65, std::time::Duration::from_secs(3),
-    ).await.expect("navigate OOPIF back to same-process");
+    ws.send(WsMsg::Text(
+        json!({
+            "id": 65,
+            "method": "Runtime.evaluate",
+            "params": { "expression": return_to_same_process, "returnByValue": true }
+        })
+        .to_string()
+        .into(),
+    ))
+    .await
+    .unwrap();
+    wait_cdp_response(&mut ws, 65, std::time::Duration::from_secs(3))
+        .await
+        .expect("navigate OOPIF back to same-process");
 
     let mut return_ready = false;
     for id in 66..=85 {
@@ -2056,28 +2478,37 @@ async fn test_real_chromium_devtools_and_native_host_downloads() {
             "method": "Runtime.evaluate",
             "params": { "expression": "window.__sameProcPhase === 'return'", "returnByValue": true }
         }).to_string().into())).await.unwrap();
-        let response = wait_cdp_response(
-            &mut ws, id, std::time::Duration::from_secs(1),
-        ).await.expect("receive return same-process readiness poll");
+        let response = wait_cdp_response(&mut ws, id, std::time::Duration::from_secs(1))
+            .await
+            .expect("receive return same-process readiness poll");
         if response.pointer("/result/result/value") == Some(&json!(true)) {
             return_ready = true;
             break;
         }
         tokio::time::sleep(std::time::Duration::from_millis(100)).await;
     }
-    assert!(return_ready, "returned same-process child did not post readiness message");
+    assert!(
+        return_ready,
+        "returned same-process child did not post readiness message"
+    );
 
     let trigger_return_download = format!(
         "window.__oopifFrame.contentWindow.postMessage({{kind:'same-process-download',nonce:'{nonce}',phase:'return'}}, 'http://127.0.0.1:{site_port}')",
     );
-    ws.send(WsMsg::Text(json!({
-        "id": 86,
-        "method": "Runtime.evaluate",
-        "params": { "expression": trigger_return_download, "returnByValue": true }
-    }).to_string().into())).await.unwrap();
-    wait_cdp_response(
-        &mut ws, 86, std::time::Duration::from_secs(3),
-    ).await.expect("receive return same-process download trigger");
+    ws.send(WsMsg::Text(
+        json!({
+            "id": 86,
+            "method": "Runtime.evaluate",
+            "params": { "expression": trigger_return_download, "returnByValue": true }
+        })
+        .to_string()
+        .into(),
+    ))
+    .await
+    .unwrap();
+    wait_cdp_response(&mut ws, 86, std::time::Duration::from_secs(3))
+        .await
+        .expect("receive return same-process download trigger");
 
     let return_path = dl_dir.join("return-same-proc-dl.bin");
     let return_deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(8);
@@ -2090,36 +2521,59 @@ async fn test_real_chromium_devtools_and_native_host_downloads() {
                 .send()
                 .await
                 .unwrap(),
-        ).await;
+        )
+        .await;
         return_dto = dto;
-        if std::fs::read_to_string(&return_path).ok().as_deref() == Some("hello-return-same-process-download")
+        if std::fs::read_to_string(&return_path).ok().as_deref()
+            == Some("hello-return-same-process-download")
             && return_dto.pointer("/lastDownload/state") == Some(&json!("completed"))
-            && return_dto.pointer("/lastDownload/suggestedFilename") == Some(&json!("return-same-proc-dl.bin"))
-            && return_dto.pointer("/lastDownload/filePath").and_then(Value::as_str) == return_path.to_str()
+            && return_dto.pointer("/lastDownload/suggestedFilename")
+                == Some(&json!("return-same-proc-dl.bin"))
+            && return_dto
+                .pointer("/lastDownload/filePath")
+                .and_then(Value::as_str)
+                == return_path.to_str()
         {
             break;
         }
         tokio::time::sleep(std::time::Duration::from_millis(100)).await;
     }
-    assert_eq!(return_dto.pointer("/lastDownload/state"), Some(&json!("completed")));
-    assert_eq!(return_dto.pointer("/lastDownload/suggestedFilename"), Some(&json!("return-same-proc-dl.bin")));
-    assert_eq!(return_dto.pointer("/lastDownload/filePath").and_then(Value::as_str), return_path.to_str());
+    assert_eq!(
+        return_dto.pointer("/lastDownload/state"),
+        Some(&json!("completed"))
+    );
+    assert_eq!(
+        return_dto.pointer("/lastDownload/suggestedFilename"),
+        Some(&json!("return-same-proc-dl.bin"))
+    );
+    assert_eq!(
+        return_dto
+            .pointer("/lastDownload/filePath")
+            .and_then(Value::as_str),
+        return_path.to_str()
+    );
     assert_eq!(same_process_payload_requests.load(Ordering::SeqCst), 2);
 
-    ws.send(WsMsg::Text(json!({
-        "id": 87,
-        "method": "Runtime.evaluate",
-        "params": { "expression": r#"(() => {
+    ws.send(WsMsg::Text(
+        json!({
+            "id": 87,
+            "method": "Runtime.evaluate",
+            "params": { "expression": r#"(() => {
             window.__oopifFrame.remove();
             const a = document.createElement('a');
             a.href = URL.createObjectURL(new Blob(["after-oopif"], { type: "text/plain" }));
             a.download = "after-oopif.txt";
             a.click();
         })()"# }
-    }).to_string().into())).await.unwrap();
-    wait_cdp_response(
-        &mut ws, 87, std::time::Duration::from_secs(3),
-    ).await.expect("receive post-OOPIF parent download");
+        })
+        .to_string()
+        .into(),
+    ))
+    .await
+    .unwrap();
+    wait_cdp_response(&mut ws, 87, std::time::Duration::from_secs(3))
+        .await
+        .expect("receive post-OOPIF parent download");
     let after_oopif_path = dl_dir.join("after-oopif.txt");
     let after_oopif_deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(8);
     let mut after_oopif_dto = Value::Null;
@@ -2142,9 +2596,20 @@ async fn test_real_chromium_devtools_and_native_host_downloads() {
         }
         tokio::time::sleep(std::time::Duration::from_millis(100)).await;
     }
-    assert_eq!(after_oopif_dto.pointer("/lastDownload/state"), Some(&json!("completed")));
-    assert_eq!(after_oopif_dto.pointer("/lastDownload/suggestedFilename"), Some(&json!("after-oopif.txt")));
-    assert_eq!(after_oopif_dto.pointer("/lastDownload/filePath").and_then(Value::as_str), after_oopif_path.to_str());
+    assert_eq!(
+        after_oopif_dto.pointer("/lastDownload/state"),
+        Some(&json!("completed"))
+    );
+    assert_eq!(
+        after_oopif_dto.pointer("/lastDownload/suggestedFilename"),
+        Some(&json!("after-oopif.txt"))
+    );
+    assert_eq!(
+        after_oopif_dto
+            .pointer("/lastDownload/filePath")
+            .and_then(Value::as_str),
+        after_oopif_path.to_str()
+    );
 
     drop(ws);
     pair.release().await;
@@ -2284,8 +2749,7 @@ async fn test_devtools_control_transfer_race_and_stale_refresh_denial() {
     let _serial = TEST_SERIAL.lock().await;
     global_session_registry().reset_for_test().await;
     let tmp = tempdir().unwrap();
-    let (mock_port, seen_methods, _, _) =
-        spawn_mock_chromium_server("TARGET-XFER".into()).await;
+    let (mock_port, seen_methods, _, _) = spawn_mock_chromium_server("TARGET-XFER".into()).await;
     let (store, auth_service, tokens) =
         setup_sqlite_multi_session(tmp.path(), "dt-xfer", &["auth-a", "auth-b"]).await;
     let state = create_test_state(
@@ -2313,9 +2777,12 @@ async fn test_devtools_control_transfer_race_and_stale_refresh_denial() {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     tokio::spawn(async move {
-        axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>())
-            .await
-            .unwrap();
+        axum::serve(
+            listener,
+            app.into_make_service_with_connect_info::<SocketAddr>(),
+        )
+        .await
+        .unwrap();
     });
 
     let sid = insert_running_session("dt-xfer", false, "inc-xfer", "TARGET-XFER").await;
@@ -2350,13 +2817,16 @@ async fn test_devtools_control_transfer_race_and_stale_refresh_denial() {
         .unwrap()
         .unwrap();
     assert_eq!(
-        serde_json::from_str::<Value>(first_evt_a.to_text().unwrap()).unwrap()["params"]["sessionId"],
+        serde_json::from_str::<Value>(first_evt_a.to_text().unwrap()).unwrap()["params"]
+            ["sessionId"],
         "WORKER-S1"
     );
 
     // 2. Same-epoch control/renew preserves existing DevTools socket and capability
     let renew_resp = client
-        .post(format!("http://{addr}/api/browser/sessions/{sid}/control/renew"))
+        .post(format!(
+            "http://{addr}/api/browser/sessions/{sid}/control/renew"
+        ))
         .header(AUTHORIZATION, format!("Bearer {}", tokens[0]))
         .header(ORIGIN, "http://127.0.0.1:5173")
         .header(CONTENT_TYPE, "application/json")
@@ -2366,7 +2836,9 @@ async fn test_devtools_control_transfer_race_and_stale_refresh_denial() {
         .unwrap();
     assert_eq!(renew_resp.status(), StatusCode::OK);
     ws_a.send(WsMsg::Text(
-        json!({"id": 1, "method": "Runtime.enable"}).to_string().into(),
+        json!({"id": 1, "method": "Runtime.enable"})
+            .to_string()
+            .into(),
     ))
     .await
     .unwrap();
@@ -2389,7 +2861,9 @@ async fn test_devtools_control_transfer_race_and_stale_refresh_denial() {
 
     // 4. Cooperative control check: viewer-b cannot steal live control without release (409 Conflict)
     let steal_attempt = client
-        .post(format!("http://{addr}/api/browser/sessions/{sid}/control/acquire"))
+        .post(format!(
+            "http://{addr}/api/browser/sessions/{sid}/control/acquire"
+        ))
         .header(AUTHORIZATION, format!("Bearer {}", tokens[1]))
         .header(ORIGIN, "http://127.0.0.1:5173")
         .header(CONTENT_TYPE, "application/json")
@@ -2401,7 +2875,9 @@ async fn test_devtools_control_transfer_race_and_stale_refresh_denial() {
 
     // Release viewer-a control -> closes viewer-a WS, revokes viewer-a asset/WS tokens
     let release_a_resp = client
-        .post(format!("http://{addr}/api/browser/sessions/{sid}/control/release"))
+        .post(format!(
+            "http://{addr}/api/browser/sessions/{sid}/control/release"
+        ))
         .header(AUTHORIZATION, format!("Bearer {}", tokens[0]))
         .header(ORIGIN, "http://127.0.0.1:5173")
         .header(CONTENT_TYPE, "application/json")
@@ -2533,9 +3009,12 @@ async fn test_devtools_shared_input_ledger_ordered_release_and_stalled_write_can
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     tokio::spawn(async move {
-        axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>())
-            .await
-            .unwrap();
+        axum::serve(
+            listener,
+            app.into_make_service_with_connect_info::<SocketAddr>(),
+        )
+        .await
+        .unwrap();
     });
 
     let sid = insert_running_session("dt-ledger", false, "inc-ledger", "TARGET-LEDGER").await;
@@ -2553,10 +3032,26 @@ async fn test_devtools_shared_input_ledger_ordered_release_and_stalled_write_can
 
     // 1. Denied unsupported Input.* methods fail before reaching mock Chromium
     for (id, method, params) in [
-        (10, "Input.dispatchTouchEvent", json!({ "type": "touchStart", "touchPoints": [] })),
-        (11, "Input.dispatchDragEvent", json!({ "type": "dragEnter", "x": 10, "y": 10, "data": { "items": [], "dragOperationsMask": 1 } })),
-        (12, "Input.synthesizeTapGesture", json!({ "x": 10, "y": 10 })),
-        (13, "Input.imeSetComposition", json!({ "text": "a", "selectionStart": 0, "selectionEnd": 1 })),
+        (
+            10,
+            "Input.dispatchTouchEvent",
+            json!({ "type": "touchStart", "touchPoints": [] }),
+        ),
+        (
+            11,
+            "Input.dispatchDragEvent",
+            json!({ "type": "dragEnter", "x": 10, "y": 10, "data": { "items": [], "dragOperationsMask": 1 } }),
+        ),
+        (
+            12,
+            "Input.synthesizeTapGesture",
+            json!({ "x": 10, "y": 10 }),
+        ),
+        (
+            13,
+            "Input.imeSetComposition",
+            json!({ "text": "a", "selectionStart": 0, "selectionEnd": 1 }),
+        ),
         (14, "Input.setIgnoreInputEvents", json!({ "ignore": true })),
         (15, "Input.unknownMethod", json!({})),
     ] {
@@ -2635,7 +3130,9 @@ async fn test_devtools_shared_input_ledger_ordered_release_and_stalled_write_can
     // 3. Control release + handoff to viewer-b releases mousePressed & KeyA via captured DevTools proxy BEFORE returning 200 OK
     let count_before_transfer = recorded_cmds.lock().len();
     let release_a_resp = client
-        .post(format!("http://{addr}/api/browser/sessions/{sid}/control/release"))
+        .post(format!(
+            "http://{addr}/api/browser/sessions/{sid}/control/release"
+        ))
         .header(AUTHORIZATION, format!("Bearer {}", tokens[0]))
         .header(ORIGIN, "http://127.0.0.1:5173")
         .header(CONTENT_TYPE, "application/json")
@@ -2644,7 +3141,8 @@ async fn test_devtools_shared_input_ledger_ordered_release_and_stalled_write_can
         .await
         .unwrap();
     assert_eq!(release_a_resp.status(), StatusCode::OK);
-    let post_transfer_cmds: Vec<(String, Value)> = recorded_cmds.lock()[count_before_transfer..].to_vec();
+    let post_transfer_cmds: Vec<(String, Value)> =
+        recorded_cmds.lock()[count_before_transfer..].to_vec();
     let lease_b = acquire_control_http(&client, addr, &sid, &tokens[1], "viewer-b").await;
     let saw_mouse_release = post_transfer_cmds.iter().any(|(m, p)| {
         m == "Input.dispatchMouseEvent"
@@ -2665,14 +3163,17 @@ async fn test_devtools_shared_input_ledger_ordered_release_and_stalled_write_can
     // 4. Closing DevTools WS with zero holds leaves UI control lease live; closing while holding KeyZ releases KeyZ
     let dt_tok_b1 =
         mint_devtools_probe_token(&client, addr, &sid, &tokens[1], "viewer-b", &lease_b).await;
-    let (ws_b1, _) =
-        tokio_tungstenite::connect_async(format!("ws://{addr}/api/browser/devtools/{dt_tok_b1}/ws"))
-            .await
-            .unwrap();
+    let (ws_b1, _) = tokio_tungstenite::connect_async(format!(
+        "ws://{addr}/api/browser/devtools/{dt_tok_b1}/ws"
+    ))
+    .await
+    .unwrap();
     drop(ws_b1);
     tokio::time::sleep(std::time::Duration::from_millis(50)).await;
     let renew_after_clean_close = client
-        .post(format!("http://{addr}/api/browser/sessions/{sid}/control/renew"))
+        .post(format!(
+            "http://{addr}/api/browser/sessions/{sid}/control/renew"
+        ))
         .header(AUTHORIZATION, format!("Bearer {}", tokens[1]))
         .header(ORIGIN, "http://127.0.0.1:5173")
         .header(CONTENT_TYPE, "application/json")
@@ -2684,10 +3185,11 @@ async fn test_devtools_shared_input_ledger_ordered_release_and_stalled_write_can
 
     let dt_tok_b2 =
         mint_devtools_probe_token(&client, addr, &sid, &tokens[1], "viewer-b", &lease_b).await;
-    let (mut ws_b2, _) =
-        tokio_tungstenite::connect_async(format!("ws://{addr}/api/browser/devtools/{dt_tok_b2}/ws"))
-            .await
-            .unwrap();
+    let (mut ws_b2, _) = tokio_tungstenite::connect_async(format!(
+        "ws://{addr}/api/browser/devtools/{dt_tok_b2}/ws"
+    ))
+    .await
+    .unwrap();
     ws_b2
         .send(WsMsg::Text(
             json!({
@@ -2705,7 +3207,10 @@ async fn test_devtools_shared_input_ledger_ordered_release_and_stalled_write_can
         .unwrap()
         .unwrap()
         .unwrap();
-    assert_eq!(serde_json::from_str::<Value>(z_reply.to_text().unwrap()).unwrap()["result"]["ok"], true);
+    assert_eq!(
+        serde_json::from_str::<Value>(z_reply.to_text().unwrap()).unwrap()["result"]["ok"],
+        true
+    );
     let count_before_ws_close = recorded_cmds.lock().len();
     drop(ws_b2);
     let release_deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(2);
@@ -2723,16 +3228,20 @@ async fn test_devtools_shared_input_ledger_ordered_release_and_stalled_write_can
         drop(cmds);
         tokio::time::sleep(std::time::Duration::from_millis(20)).await;
     }
-    assert!(released_z, "closing DevTools WS while holding KeyZ must release KeyZ");
+    assert!(
+        released_z,
+        "closing DevTools WS while holding KeyZ must release KeyZ"
+    );
 
     // 5. Failed cleanup on control release/reacquire rejects with 503 inputUnavailable
     let lease_b2 = acquire_control_http(&client, addr, &sid, &tokens[1], "viewer-b").await;
     let dt_tok_b3 =
         mint_devtools_probe_token(&client, addr, &sid, &tokens[1], "viewer-b", &lease_b2).await;
-    let (mut ws_b3, _) =
-        tokio_tungstenite::connect_async(format!("ws://{addr}/api/browser/devtools/{dt_tok_b3}/ws"))
-            .await
-            .unwrap();
+    let (mut ws_b3, _) = tokio_tungstenite::connect_async(format!(
+        "ws://{addr}/api/browser/devtools/{dt_tok_b3}/ws"
+    ))
+    .await
+    .unwrap();
     ws_b3
         .send(WsMsg::Text(
             json!({
@@ -2750,11 +3259,16 @@ async fn test_devtools_shared_input_ledger_ordered_release_and_stalled_write_can
         .unwrap()
         .unwrap()
         .unwrap();
-    assert_eq!(serde_json::from_str::<Value>(k_reply.to_text().unwrap()).unwrap()["result"]["ok"], true);
+    assert_eq!(
+        serde_json::from_str::<Value>(k_reply.to_text().unwrap()).unwrap()["result"]["ok"],
+        true
+    );
 
     behavior.reject_keyup.store(true, Ordering::Release);
     let failed_transfer_resp = client
-        .post(format!("http://{addr}/api/browser/sessions/{sid}/control/release"))
+        .post(format!(
+            "http://{addr}/api/browser/sessions/{sid}/control/release"
+        ))
         .header(AUTHORIZATION, format!("Bearer {}", tokens[1]))
         .header(ORIGIN, "http://127.0.0.1:5173")
         .header(CONTENT_TYPE, "application/json")
@@ -2831,9 +3345,12 @@ async fn test_devtools_child_input_accounting_and_correlation_isolation() {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     tokio::spawn(async move {
-        axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>())
-            .await
-            .unwrap();
+        axum::serve(
+            listener,
+            app.into_make_service_with_connect_info::<SocketAddr>(),
+        )
+        .await
+        .unwrap();
     });
 
     let sid = insert_running_session("dt-cinput", false, "inc-cinput", "TARGET-CHILD-INPUT").await;
@@ -2907,12 +3424,17 @@ async fn test_devtools_child_input_accounting_and_correlation_isolation() {
         .await
         .unwrap();
     assert!(root_info.get("sessionId").is_none());
-    assert_eq!(root_info["result"]["targetInfo"]["targetId"], "TARGET-CHILD-INPUT");
+    assert_eq!(
+        root_info["result"]["targetInfo"]["targetId"],
+        "TARGET-CHILD-INPUT"
+    );
 
     // Release control: must emit keyUp KeyQ before returning 200 OK.
     let methods_before = seen_methods.lock().len();
     let rel = client
-        .post(format!("http://{addr}/api/browser/sessions/{sid}/control/release"))
+        .post(format!(
+            "http://{addr}/api/browser/sessions/{sid}/control/release"
+        ))
         .header(AUTHORIZATION, format!("Bearer {}", tokens[0]))
         .header(ORIGIN, "http://127.0.0.1:5173")
         .header(CONTENT_TYPE, "application/json")
@@ -2939,16 +3461,17 @@ async fn test_real_chromium_devtools_worker_oopif_and_service_worker_isolation()
         .try_init();
     global_session_registry().reset_for_test().await;
 
-    let chromium_path = match dam_hopper_server::browser_host::process::find_browser_executable(None) {
-        Ok(path) => path,
-        Err(error) if std::env::var("DAM_HOPPER_REQUIRE_BROWSER").as_deref() == Ok("1") => {
-            panic!("DAM_HOPPER_REQUIRE_BROWSER=1 is set but no browser was found: {error}");
-        }
-        Err(error) => {
-            eprintln!("SKIP: No configured Chrome/Chromium executable: {error}");
-            return;
-        }
-    };
+    let chromium_path =
+        match dam_hopper_server::browser_host::process::find_browser_executable(None) {
+            Ok(path) => path,
+            Err(error) if std::env::var("DAM_HOPPER_REQUIRE_BROWSER").as_deref() == Ok("1") => {
+                panic!("DAM_HOPPER_REQUIRE_BROWSER=1 is set but no browser was found: {error}");
+            }
+            Err(error) => {
+                eprintln!("SKIP: No configured Chrome/Chromium executable: {error}");
+                return;
+            }
+        };
 
     let tmp = tempdir().unwrap();
     let sw_js = r#"
@@ -2999,6 +3522,7 @@ self.onmessage = (e) => {
 "#;
     let a_worker_js = r#"
 self.__workerTag = 'worker-owned-ok';
+self.postMessage('ready');
 console.log('a-owned-worker-alive');
 "#;
 
@@ -3115,14 +3639,25 @@ window.__bReady = (async () => {
                         r#"<!doctype html><script>
 window.__aReady = true;
 window.spawnOwnedChildren = (crossOrigin) => {
-  window.__aOopifReady = false;
-  window.addEventListener('message', (ev) => {
-    if (ev.data && ev.data.kind === 'a-child-ready') window.__aOopifReady = true;
-  });
   const iframe = document.createElement('iframe');
   iframe.src = crossOrigin + '/a-child';
+  const iframeReady = new Promise((resolve) => {
+    function onReady(ev) {
+      if (ev.source !== iframe.contentWindow || ev.origin !== crossOrigin ||
+          ev.data?.kind !== 'a-child-ready') return;
+      window.removeEventListener('message', onReady);
+      resolve();
+    }
+    window.addEventListener('message', onReady);
+  });
   document.body.appendChild(iframe);
   window.__aWorker = new Worker('/a-worker.js');
+  const workerReady = new Promise((resolve) => {
+    window.__aWorker.addEventListener('message', (ev) => {
+      if (ev.data === 'ready') resolve();
+    }, { once: true });
+  });
+  window.__aChildrenReady = Promise.all([iframeReady, workerReady]).then(() => true);
   return true;
 };
 </script>"#,
@@ -3179,9 +3714,12 @@ parent.postMessage({ kind: 'a-child-ready' }, '*');
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     tokio::spawn(async move {
-        axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>())
-            .await
-            .unwrap();
+        axum::serve(
+            listener,
+            app.into_make_service_with_connect_info::<SocketAddr>(),
+        )
+        .await
+        .unwrap();
     });
 
     let client = reqwest::Client::new();
@@ -3210,7 +3748,11 @@ parent.postMessage({ kind: 'a-child-ready' }, '*');
         .await
         .expect("B native target id");
 
-    let handle = state.browser_host.ensure_running("dt-p4", false).await.unwrap();
+    let handle = state
+        .browser_host
+        .ensure_running("dt-p4", false)
+        .await
+        .unwrap();
     let (mut raw_ws, _) = tokio_tungstenite::connect_async(&handle.ws_endpoint)
         .await
         .expect("connect trusted raw browser CDP");
@@ -3245,7 +3787,10 @@ parent.postMessage({ kind: 'a-child-ready' }, '*');
         None,
     )
     .await;
-    let b_raw_sid = b_attach["result"]["sessionId"].as_str().unwrap().to_string();
+    let b_raw_sid = b_attach["result"]["sessionId"]
+        .as_str()
+        .unwrap()
+        .to_string();
 
     let b_ready_deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(5);
     loop {
@@ -3276,7 +3821,14 @@ parent.postMessage({ kind: 'a-child-ready' }, '*');
     )
     .await;
     if !b_init["result"]["exceptionDetails"].is_null() {
-        let targets = raw_cmd(&mut raw_ws, &mut raw_id, "Target.getTargets", json!({}), None).await;
+        let targets = raw_cmd(
+            &mut raw_ws,
+            &mut raw_id,
+            "Target.getTargets",
+            json!({}),
+            None,
+        )
+        .await;
         panic!("b_init failed: {b_init}; targets={targets}");
     }
     let b_initial_workers = b_init["result"]["result"]["value"].clone();
@@ -3295,7 +3847,14 @@ parent.postMessage({ kind: 'a-child-ready' }, '*');
     let mut last_sw_count = b_initial_workers["sw"]["count"].as_u64().unwrap();
 
     // Independently discover B's actual target IDs from Chromium.
-    let all_targets = raw_cmd(&mut raw_ws, &mut raw_id, "Target.getTargets", json!({}), None).await;
+    let all_targets = raw_cmd(
+        &mut raw_ws,
+        &mut raw_id,
+        "Target.getTargets",
+        json!({}),
+        None,
+    )
+    .await;
     let target_infos = all_targets["result"]["targetInfos"].as_array().unwrap();
     let find_target_by = |ttype: &str, url_part: &str| -> String {
         target_infos
@@ -3307,7 +3866,9 @@ parent.postMessage({ kind: 'a-child-ready' }, '*');
                         .is_some_and(|u| u.contains(url_part))
             })
             .and_then(|t| t.get("targetId").and_then(Value::as_str))
-            .unwrap_or_else(|| panic!("expected live {ttype} matching {url_part} in {target_infos:?}"))
+            .unwrap_or_else(|| {
+                panic!("expected live {ttype} matching {url_part} in {target_infos:?}")
+            })
             .to_string()
     };
     let b_dedicated_tid = find_target_by("worker", "/b-worker.js");
@@ -3338,7 +3899,8 @@ parent.postMessage({ kind: 'a-child-ready' }, '*');
 
     let pair_a = admit_paired_viewer("dt-p4", "sess-dt-p4", &sid_a, "viewer-a", &inc_a).await;
     let lease_a = acquire_control_http(&client, addr, &sid_a, &tok, "viewer-a").await;
-    let dt_tok_a = mint_devtools_probe_token(&client, addr, &sid_a, &tok, "viewer-a", &lease_a).await;
+    let dt_tok_a =
+        mint_devtools_probe_token(&client, addr, &sid_a, &tok, "viewer-a", &lease_a).await;
     let (mut ws_a, _) =
         tokio_tungstenite::connect_async(format!("ws://{addr}/api/browser/devtools/{dt_tok_a}/ws"))
             .await
@@ -3413,15 +3975,33 @@ parent.postMessage({ kind: 'a-child-ready' }, '*');
     for (method, params) in [
         ("Target.getTargets", json!({})),
         ("Target.setDiscoverTargets", json!({ "discover": true })),
-        ("Target.autoAttachRelated", json!({ "targetId": b_target_id, "waitForDebuggerOnStart": false })),
+        (
+            "Target.autoAttachRelated",
+            json!({ "targetId": b_target_id, "waitForDebuggerOnStart": false }),
+        ),
         ("Target.getTargetInfo", json!({ "targetId": b_target_id })),
-        ("Target.getTargetInfo", json!({ "targetId": b_dedicated_tid })),
+        (
+            "Target.getTargetInfo",
+            json!({ "targetId": b_dedicated_tid }),
+        ),
         ("Target.getTargetInfo", json!({ "targetId": b_shared_tid })),
         ("Target.getTargetInfo", json!({ "targetId": b_sw_tid })),
-        ("Target.attachToTarget", json!({ "targetId": b_target_id, "flatten": true })),
-        ("Target.attachToTarget", json!({ "targetId": b_dedicated_tid, "flatten": true })),
-        ("Target.attachToTarget", json!({ "targetId": b_shared_tid, "flatten": true })),
-        ("Target.attachToTarget", json!({ "targetId": b_sw_tid, "flatten": true })),
+        (
+            "Target.attachToTarget",
+            json!({ "targetId": b_target_id, "flatten": true }),
+        ),
+        (
+            "Target.attachToTarget",
+            json!({ "targetId": b_dedicated_tid, "flatten": true }),
+        ),
+        (
+            "Target.attachToTarget",
+            json!({ "targetId": b_shared_tid, "flatten": true }),
+        ),
+        (
+            "Target.attachToTarget",
+            json!({ "targetId": b_sw_tid, "flatten": true }),
+        ),
     ] {
         let cid = a_id;
         a_id += 1;
@@ -3446,27 +4026,72 @@ parent.postMessage({ kind: 'a-child-ready' }, '*');
         ("ServiceWorker.inspectWorker", json!({ "versionId": "0" })),
         ("ServiceWorker.stopAllWorkers", json!({})),
         ("ServiceWorker.stopWorker", json!({ "versionId": "0" })),
-        ("ServiceWorker.unregister", json!({ "scopeURL": format!("http://127.0.0.1:{site_port}/b-sw-scope/") })),
-        ("ServiceWorker.updateRegistration", json!({ "scopeURL": format!("http://127.0.0.1:{site_port}/b-sw-scope/") })),
-        ("ServiceWorker.startWorker", json!({ "scopeURL": format!("http://127.0.0.1:{site_port}/b-sw-scope/") })),
-        ("ServiceWorker.skipWaiting", json!({ "scopeURL": format!("http://127.0.0.1:{site_port}/b-sw-scope/") })),
-        ("ServiceWorker.setForceUpdateOnPageLoad", json!({ "forceUpdateOnPageLoad": true })),
-        ("ServiceWorker.deliverPushMessage", json!({ "origin": format!("http://127.0.0.1:{site_port}"), "registrationId": "0", "data": "x" })),
-        ("ServiceWorker.dispatchSyncEvent", json!({ "origin": format!("http://127.0.0.1:{site_port}"), "registrationId": "0", "tag": "t", "lastChance": false })),
-        ("ServiceWorker.dispatchPeriodicSyncEvent", json!({ "origin": format!("http://127.0.0.1:{site_port}"), "registrationId": "0", "tag": "t" })),
+        (
+            "ServiceWorker.unregister",
+            json!({ "scopeURL": format!("http://127.0.0.1:{site_port}/b-sw-scope/") }),
+        ),
+        (
+            "ServiceWorker.updateRegistration",
+            json!({ "scopeURL": format!("http://127.0.0.1:{site_port}/b-sw-scope/") }),
+        ),
+        (
+            "ServiceWorker.startWorker",
+            json!({ "scopeURL": format!("http://127.0.0.1:{site_port}/b-sw-scope/") }),
+        ),
+        (
+            "ServiceWorker.skipWaiting",
+            json!({ "scopeURL": format!("http://127.0.0.1:{site_port}/b-sw-scope/") }),
+        ),
+        (
+            "ServiceWorker.setForceUpdateOnPageLoad",
+            json!({ "forceUpdateOnPageLoad": true }),
+        ),
+        (
+            "ServiceWorker.deliverPushMessage",
+            json!({ "origin": format!("http://127.0.0.1:{site_port}"), "registrationId": "0", "data": "x" }),
+        ),
+        (
+            "ServiceWorker.dispatchSyncEvent",
+            json!({ "origin": format!("http://127.0.0.1:{site_port}"), "registrationId": "0", "tag": "t", "lastChance": false }),
+        ),
+        (
+            "ServiceWorker.dispatchPeriodicSyncEvent",
+            json!({ "origin": format!("http://127.0.0.1:{site_port}"), "registrationId": "0", "tag": "t" }),
+        ),
         ("Storage.getCookies", json!({})),
-        ("Storage.clearDataForOrigin", json!({ "origin": format!("http://127.0.0.1:{site_port}"), "storageTypes": "all" })),
-        ("Storage.getUsageAndQuota", json!({ "origin": format!("http://127.0.0.1:{site_port}") })),
-        ("BackgroundService.startObserving", json!({ "service": "backgroundFetch" })),
-        ("BackgroundService.setRecording", json!({ "service": "backgroundFetch", "shouldRecord": true })),
+        (
+            "Storage.clearDataForOrigin",
+            json!({ "origin": format!("http://127.0.0.1:{site_port}"), "storageTypes": "all" }),
+        ),
+        (
+            "Storage.getUsageAndQuota",
+            json!({ "origin": format!("http://127.0.0.1:{site_port}") }),
+        ),
+        (
+            "BackgroundService.startObserving",
+            json!({ "service": "backgroundFetch" }),
+        ),
+        (
+            "BackgroundService.setRecording",
+            json!({ "service": "backgroundFetch", "shouldRecord": true }),
+        ),
         ("Network.getAllCookies", json!({})),
         ("Network.getCookies", json!({})),
-        ("Network.setCookie", json!({ "name": "b_secret", "value": "tamper", "url": format!("http://127.0.0.1:{site_port}/") })),
-        ("Network.deleteCookies", json!({ "name": "b_secret", "url": format!("http://127.0.0.1:{site_port}/") })),
+        (
+            "Network.setCookie",
+            json!({ "name": "b_secret", "value": "tamper", "url": format!("http://127.0.0.1:{site_port}/") }),
+        ),
+        (
+            "Network.deleteCookies",
+            json!({ "name": "b_secret", "url": format!("http://127.0.0.1:{site_port}/") }),
+        ),
         ("Network.clearBrowserCache", json!({})),
         ("Network.clearBrowserCookies", json!({})),
         ("Browser.getVersion", json!({})),
-        ("Browser.setDownloadBehavior", json!({ "behavior": "allow", "downloadPath": "/tmp/attacker" })),
+        (
+            "Browser.setDownloadBehavior",
+            json!({ "behavior": "allow", "downloadPath": "/tmp/attacker" }),
+        ),
         ("Browser.close", json!({})),
     ] {
         let cid = a_id;
@@ -3483,7 +4108,10 @@ parent.postMessage({ kind: 'a-child-ready' }, '*');
             .unwrap();
         assert_eq!(reply["error"]["code"], -32601, "expected deny for {method}");
         let reply_txt = reply.to_string();
-        assert!(!reply_txt.contains("b_secret") && !reply_txt.contains("topsecret"), "leaked B cookie/metadata on {method}");
+        assert!(
+            !reply_txt.contains("b_secret") && !reply_txt.contains("topsecret"),
+            "leaked B cookie/metadata on {method}"
+        );
 
         // Verify original live B ServiceWorker (via held MessagePort), SharedWorker, DedicatedWorker, cookies, and storage remain intact.
         let ping = raw_cmd(
@@ -3495,13 +4123,33 @@ parent.postMessage({ kind: 'a-child-ready' }, '*');
         )
         .await;
         let val = &ping["result"]["result"]["value"];
-        assert_eq!(val["sw"]["instanceId"].as_str(), Some(sw_instance_id.as_str()));
-        assert_eq!(val["shared"]["instanceId"].as_str(), Some(shared_instance_id.as_str()));
-        assert_eq!(val["dedicated"]["instanceId"].as_str(), Some(ded_instance_id.as_str()));
-        assert_eq!(val["cookiePresent"], json!(true), "B cookie modified after {method}");
-        assert_eq!(val["storageVal"], json!("b_val"), "B localStorage modified after {method}");
+        assert_eq!(
+            val["sw"]["instanceId"].as_str(),
+            Some(sw_instance_id.as_str())
+        );
+        assert_eq!(
+            val["shared"]["instanceId"].as_str(),
+            Some(shared_instance_id.as_str())
+        );
+        assert_eq!(
+            val["dedicated"]["instanceId"].as_str(),
+            Some(ded_instance_id.as_str())
+        );
+        assert_eq!(
+            val["cookiePresent"],
+            json!(true),
+            "B cookie modified after {method}"
+        );
+        assert_eq!(
+            val["storageVal"],
+            json!("b_val"),
+            "B localStorage modified after {method}"
+        );
         let next_count = val["sw"]["count"].as_u64().unwrap();
-        assert!(next_count > last_sw_count, "held B SW channel must increment live instance count after {method}");
+        assert!(
+            next_count > last_sw_count,
+            "held B SW channel must increment live instance count after {method}"
+        );
         last_sw_count = next_count;
     }
 
@@ -3567,8 +4215,14 @@ parent.postMessage({ kind: 'a-child-ready' }, '*');
         {
             let v: Value = serde_json::from_str(&txt).unwrap();
             if v.get("method") == Some(&json!("Target.attachedToTarget")) {
-                let sid = v.pointer("/params/sessionId").and_then(Value::as_str).map(str::to_string);
-                let tid = v.pointer("/params/targetInfo/targetId").and_then(Value::as_str).map(str::to_string);
+                let sid = v
+                    .pointer("/params/sessionId")
+                    .and_then(Value::as_str)
+                    .map(str::to_string);
+                let tid = v
+                    .pointer("/params/targetInfo/targetId")
+                    .and_then(Value::as_str)
+                    .map(str::to_string);
                 let ttype = v.pointer("/params/targetInfo/type").and_then(Value::as_str);
                 match ttype {
                     Some("iframe") => {
@@ -3576,8 +4230,14 @@ parent.postMessage({ kind: 'a-child-ready' }, '*');
                         owned_iframe_tid = tid;
                     }
                     Some("worker") => {
-                        let url = v.pointer("/params/targetInfo/url").and_then(Value::as_str).unwrap_or("");
-                        assert!(url.contains("/a-worker.js"), "must only receive A's owned worker, got {url}");
+                        let url = v
+                            .pointer("/params/targetInfo/url")
+                            .and_then(Value::as_str)
+                            .unwrap_or("");
+                        assert!(
+                            url.contains("/a-worker.js"),
+                            "must only receive A's owned worker, got {url}"
+                        );
                         owned_worker_sid = sid;
                         owned_worker_tid = tid;
                     }
@@ -3586,10 +4246,42 @@ parent.postMessage({ kind: 'a-child-ready' }, '*');
             }
         }
     }
-    let iframe_sid = owned_iframe_sid.expect("A must receive Target.attachedToTarget for owned OOPIF");
+    let iframe_sid =
+        owned_iframe_sid.expect("A must receive Target.attachedToTarget for owned OOPIF");
     let iframe_tid = owned_iframe_tid.unwrap();
-    let worker_sid = owned_worker_sid.expect("A must receive Target.attachedToTarget for owned worker");
+    let worker_sid =
+        owned_worker_sid.expect("A must receive Target.attachedToTarget for owned worker");
     let worker_tid = owned_worker_tid.unwrap();
+
+    // Target attachment is observable before either child has executed its fixture script.
+    let children_ready_id = a_id;
+    a_id += 1;
+    ws_a.send(WsMsg::Text(
+        json!({
+            "id": children_ready_id,
+            "method": "Runtime.evaluate",
+            "params": {
+                "expression": "window.__aChildrenReady",
+                "awaitPromise": true,
+                "returnByValue": true
+            }
+        })
+        .to_string()
+        .into(),
+    ))
+    .await
+    .unwrap();
+    let children_ready = wait_cdp_response(
+        &mut ws_a,
+        children_ready_id,
+        std::time::Duration::from_secs(3),
+    )
+    .await
+    .expect("owned OOPIF and dedicated worker must finish initializing");
+    assert_eq!(
+        children_ready["result"]["result"]["value"], true,
+        "{children_ready}"
+    );
 
     // Evaluate inside owned OOPIF and owned dedicated worker
     let eval_iframe_id = a_id;
@@ -3606,9 +4298,10 @@ parent.postMessage({ kind: 'a-child-ready' }, '*');
     ))
     .await
     .unwrap();
-    let iframe_eval = wait_cdp_response(&mut ws_a, eval_iframe_id, std::time::Duration::from_secs(3))
-        .await
-        .unwrap();
+    let iframe_eval =
+        wait_cdp_response(&mut ws_a, eval_iframe_id, std::time::Duration::from_secs(3))
+            .await
+            .unwrap();
     assert_eq!(iframe_eval["sessionId"], iframe_sid);
     assert_eq!(iframe_eval["result"]["result"]["value"], "oopif-owned-ok");
 
@@ -3626,9 +4319,10 @@ parent.postMessage({ kind: 'a-child-ready' }, '*');
     ))
     .await
     .unwrap();
-    let worker_eval = wait_cdp_response(&mut ws_a, eval_worker_id, std::time::Duration::from_secs(3))
-        .await
-        .unwrap();
+    let worker_eval =
+        wait_cdp_response(&mut ws_a, eval_worker_id, std::time::Duration::from_secs(3))
+            .await
+            .unwrap();
     assert_eq!(worker_eval["sessionId"], worker_sid);
     assert_eq!(worker_eval["result"]["result"]["value"], "worker-owned-ok");
 
@@ -3642,9 +4336,10 @@ parent.postMessage({ kind: 'a-child-ready' }, '*');
     ))
     .await
     .unwrap();
-    let info_iframe = wait_cdp_response(&mut ws_a, info_iframe_id, std::time::Duration::from_secs(2))
-        .await
-        .unwrap();
+    let info_iframe =
+        wait_cdp_response(&mut ws_a, info_iframe_id, std::time::Duration::from_secs(2))
+            .await
+            .unwrap();
     assert_eq!(info_iframe["result"]["targetInfo"]["targetId"], iframe_tid);
 
     let info_worker_id = a_id;
@@ -3656,16 +4351,20 @@ parent.postMessage({ kind: 'a-child-ready' }, '*');
     ))
     .await
     .unwrap();
-    let info_worker = wait_cdp_response(&mut ws_a, info_worker_id, std::time::Duration::from_secs(2))
-        .await
-        .unwrap();
+    let info_worker =
+        wait_cdp_response(&mut ws_a, info_worker_id, std::time::Duration::from_secs(2))
+            .await
+            .unwrap();
     assert_eq!(info_worker["result"]["targetInfo"]["targetId"], worker_tid);
 
     // Nonlocal restrictions still apply on owned child sessions
     for (method, params) in [
         ("ServiceWorker.stopAllWorkers", json!({})),
         ("ServiceWorker.enable", json!({})),
-        ("Page.setDownloadBehavior", json!({ "behavior": "allow", "downloadPath": "/tmp/x" })),
+        (
+            "Page.setDownloadBehavior",
+            json!({ "behavior": "allow", "downloadPath": "/tmp/x" }),
+        ),
         ("Storage.getCookies", json!({})),
         ("Network.getAllCookies", json!({})),
         ("Browser.getVersion", json!({})),
@@ -3747,11 +4446,17 @@ parent.postMessage({ kind: 'a-child-ready' }, '*');
     ))
     .await
     .unwrap();
-    let worker_alive =
-        wait_cdp_response(&mut ws_a, worker_alive_id, std::time::Duration::from_secs(2))
-            .await
-            .unwrap();
-    assert_eq!(worker_alive["result"]["result"]["value"], "worker-owned-ok:still-alive");
+    let worker_alive = wait_cdp_response(
+        &mut ws_a,
+        worker_alive_id,
+        std::time::Duration::from_secs(2),
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        worker_alive["result"]["result"]["value"],
+        "worker-owned-ok:still-alive"
+    );
 
     // Detach owned worker session and verify stale sessionId stays denied
     let detach_id = a_id;
@@ -3868,7 +4573,9 @@ async fn test_devtools_child_input_detach_during_inflight_no_uncertain() {
                             let _ = socket.send(AxumWsMsg::Text(reply.to_string().into())).await;
                         } else {
                             let _ = socket
-                                .send(AxumWsMsg::Text(json!({ "id": id, "result": {} }).to_string().into()))
+                                .send(AxumWsMsg::Text(
+                                    json!({ "id": id, "result": {} }).to_string().into(),
+                                ))
                                 .await;
                         }
                     }
@@ -3877,7 +4584,9 @@ async fn test_devtools_child_input_detach_during_inflight_no_uncertain() {
         ),
     );
     tokio::spawn(async move {
-        axum::serve(upstream_listener, upstream_router).await.unwrap();
+        axum::serve(upstream_listener, upstream_router)
+            .await
+            .unwrap();
     });
 
     let (store, auth_service, tokens) =
@@ -3900,23 +4609,31 @@ async fn test_devtools_child_input_detach_during_inflight_no_uncertain() {
         profile_epoch: 1,
         user_data_dir: tmp.path().to_path_buf(),
     });
-    let app = build_router_with_origins(state, vec![HeaderValue::from_static("http://127.0.0.1:5173")]);
+    let app = build_router_with_origins(
+        state,
+        vec![HeaderValue::from_static("http://127.0.0.1:5173")],
+    );
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     tokio::spawn(async move {
-        axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>())
-            .await
-            .unwrap();
+        axum::serve(
+            listener,
+            app.into_make_service_with_connect_info::<SocketAddr>(),
+        )
+        .await
+        .unwrap();
     });
 
     let sid = insert_running_session("dt-indet", false, "inc-indet", "TARGET-INDET").await;
     let client = reqwest::Client::new();
     let pair_a = admit_paired_viewer("dt-indet", "auth-a", &sid, "viewer-a", "inc-indet").await;
     let lease_a = acquire_control_http(&client, addr, &sid, &tokens[0], "viewer-a").await;
-    let dt_tok = mint_devtools_probe_token(&client, addr, &sid, &tokens[0], "viewer-a", &lease_a).await;
-    let (mut ws, _) = tokio_tungstenite::connect_async(format!("ws://{addr}/api/browser/devtools/{dt_tok}/ws"))
-        .await
-        .unwrap();
+    let dt_tok =
+        mint_devtools_probe_token(&client, addr, &sid, &tokens[0], "viewer-a", &lease_a).await;
+    let (mut ws, _) =
+        tokio_tungstenite::connect_async(format!("ws://{addr}/api/browser/devtools/{dt_tok}/ws"))
+            .await
+            .unwrap();
 
     let evt = tokio::time::timeout(std::time::Duration::from_secs(2), ws.next())
         .await
@@ -3977,7 +4694,9 @@ async fn test_devtools_child_input_detach_during_inflight_no_uncertain() {
     assert_eq!(root_ok["id"], 2);
     assert_eq!(root_ok["result"]["ok"], true);
     let rel = client
-        .post(format!("http://{addr}/api/browser/sessions/{sid}/control/release"))
+        .post(format!(
+            "http://{addr}/api/browser/sessions/{sid}/control/release"
+        ))
         .header(AUTHORIZATION, format!("Bearer {}", tokens[0]))
         .header(ORIGIN, "http://127.0.0.1:5173")
         .header(CONTENT_TYPE, "application/json")
@@ -3991,9 +4710,8 @@ async fn test_devtools_child_input_detach_during_inflight_no_uncertain() {
     cleanup_test_session_viewers(&sid).await;
 }
 
-type TestWsStream = tokio_tungstenite::WebSocketStream<
-    tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>,
->;
+type TestWsStream =
+    tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;
 
 async fn connect_paired_viewer_ws(
     client: &reqwest::Client,
@@ -4036,10 +4754,8 @@ async fn connect_paired_viewer_ws(
             let mut req = format!("ws://{addr}/api/browser/{purpose}")
                 .into_client_request()
                 .unwrap();
-            req.headers_mut().insert(
-                "Origin",
-                HeaderValue::from_static("http://127.0.0.1:5173"),
-            );
+            req.headers_mut()
+                .insert("Origin", HeaderValue::from_static("http://127.0.0.1:5173"));
             req.headers_mut().insert(
                 "Sec-WebSocket-Protocol",
                 format!("damhopper.browser.{purpose}.v1, damhopper.ticket.{ticket}")
@@ -4341,7 +5057,9 @@ async fn test_real_chromium_f1_confinement_and_two_tab_nested_oopif_attribution(
 
     let site_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let site_port = site_listener.local_addr().unwrap().port();
-    tokio::spawn(async move { axum::serve(site_listener, site_router).await.unwrap(); });
+    tokio::spawn(async move {
+        axum::serve(site_listener, site_router).await.unwrap();
+    });
 
     let browser_cfg = BrowserHostConfig {
         enabled: true,
@@ -4362,9 +5080,12 @@ async fn test_real_chromium_f1_confinement_and_two_tab_nested_oopif_attribution(
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     tokio::spawn(async move {
-        axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>())
-            .await
-            .unwrap();
+        axum::serve(
+            listener,
+            app.into_make_service_with_connect_info::<SocketAddr>(),
+        )
+        .await
+        .unwrap();
     });
 
     let client = reqwest::Client::new();
@@ -4499,15 +5220,34 @@ async fn test_real_chromium_f1_confinement_and_two_tab_nested_oopif_attribution(
         }
         tokio::time::sleep(std::time::Duration::from_millis(100)).await;
     }
-    assert!(ready, "same-proc + verified cross-site OOPIF + nested iframe did not become ready");
+    assert!(
+        ready,
+        "same-proc + verified cross-site OOPIF + nested iframe did not become ready"
+    );
 
     // F1 destination confinement attacks (root, Browser.*, nested Target.sendMessageToTarget, flattened owned child)
     let sentinel_str = sentinel_dir.to_str().unwrap().to_string();
     for (method, params, session_opt) in [
-        ("Page.setDownloadBehavior", json!({ "behavior": "allow", "downloadPath": sentinel_str }), None),
-        ("Browser.setDownloadBehavior", json!({ "behavior": "allow", "downloadPath": sentinel_str }), None),
-        ("Target.sendMessageToTarget", json!({ "sessionId": oopif_sid, "message": json!({ "id": 999, "method": "Page.setDownloadBehavior", "params": { "behavior": "allow", "downloadPath": sentinel_str } }).to_string() }), None),
-        ("Page.setDownloadBehavior", json!({ "behavior": "allow", "downloadPath": sentinel_str }), Some(oopif_sid.as_str())),
+        (
+            "Page.setDownloadBehavior",
+            json!({ "behavior": "allow", "downloadPath": sentinel_str }),
+            None,
+        ),
+        (
+            "Browser.setDownloadBehavior",
+            json!({ "behavior": "allow", "downloadPath": sentinel_str }),
+            None,
+        ),
+        (
+            "Target.sendMessageToTarget",
+            json!({ "sessionId": oopif_sid, "message": json!({ "id": 999, "method": "Page.setDownloadBehavior", "params": { "behavior": "allow", "downloadPath": sentinel_str } }).to_string() }),
+            None,
+        ),
+        (
+            "Page.setDownloadBehavior",
+            json!({ "behavior": "allow", "downloadPath": sentinel_str }),
+            Some(oopif_sid.as_str()),
+        ),
     ] {
         let cid = a_id;
         a_id += 1;
@@ -4515,17 +5255,30 @@ async fn test_real_chromium_f1_confinement_and_two_tab_nested_oopif_attribution(
         if let Some(csid) = session_opt {
             msg["sessionId"] = json!(csid);
         }
-        ws_a.send(WsMsg::Text(msg.to_string().into())).await.unwrap();
+        ws_a.send(WsMsg::Text(msg.to_string().into()))
+            .await
+            .unwrap();
         let reply = wait_cdp_response(&mut ws_a, cid, std::time::Duration::from_secs(2))
             .await
             .unwrap();
-        assert_eq!(reply["error"]["code"], -32601, "F1 attack {method} must be rejected");
+        assert_eq!(
+            reply["error"]["code"], -32601,
+            "F1 attack {method} must be rejected"
+        );
     }
 
     // Legitimate HTTP/data/blob downloads on Tab A must succeed into XDG_DOWNLOAD_DIR, sentinel must stay empty
     for (expr, fname, expected_bytes) in [
-        ("document.getElementById('a-http').click()", "a-http.bin", "bytes-a-http"),
-        ("document.getElementById('a-data').click()", "a-data.txt", "bytes-a-data"),
+        (
+            "document.getElementById('a-http').click()",
+            "a-http.bin",
+            "bytes-a-http",
+        ),
+        (
+            "document.getElementById('a-data').click()",
+            "a-data.txt",
+            "bytes-a-data",
+        ),
         ("window.triggerABlob()", "a-blob.txt", "bytes-a-blob"),
     ] {
         let cid = a_id;
@@ -4557,14 +5310,28 @@ async fn test_real_chromium_f1_confinement_and_two_tab_nested_oopif_attribution(
     );
 
     // Clear initial stream events before F2 two-tab attribution checks
-    let _ = drain_session_updated_downloads(&mut ctrl_ws_a, std::time::Duration::from_millis(150)).await;
-    let _ = drain_session_updated_downloads(&mut ctrl_ws_b, std::time::Duration::from_millis(150)).await;
+    let _ = drain_session_updated_downloads(&mut ctrl_ws_a, std::time::Duration::from_millis(150))
+        .await;
+    let _ = drain_session_updated_downloads(&mut ctrl_ws_b, std::time::Duration::from_millis(150))
+        .await;
 
     // Helper to wait for a completed download on owner REST DTO AND owner WS stream while asserting foreign WS stream stays clean.
     for (expr, fname, expected_bytes) in [
-        ("window.triggerSameDownload()", "a-same-proc.bin", "bytes-a-same-proc"),
-        ("window.triggerOopifDownload()", "a-oopif.bin", "bytes-a-oopif"),
-        ("window.triggerNestedDownload()", "a-nested.bin", "bytes-a-nested"),
+        (
+            "window.triggerSameDownload()",
+            "a-same-proc.bin",
+            "bytes-a-same-proc",
+        ),
+        (
+            "window.triggerOopifDownload()",
+            "a-oopif.bin",
+            "bytes-a-oopif",
+        ),
+        (
+            "window.triggerNestedDownload()",
+            "a-nested.bin",
+            "bytes-a-nested",
+        ),
     ] {
         let cid = a_id;
         a_id += 1;
@@ -4601,15 +5368,26 @@ async fn test_real_chromium_f1_confinement_and_two_tab_nested_oopif_attribution(
             }
             tokio::time::sleep(std::time::Duration::from_millis(60)).await;
         }
-        assert_eq!(a_dto_done.pointer("/lastDownload/suggestedFilename"), Some(&json!(fname)));
-        let a_events = drain_session_updated_downloads(&mut ctrl_ws_a, std::time::Duration::from_millis(300)).await;
+        assert_eq!(
+            a_dto_done.pointer("/lastDownload/suggestedFilename"),
+            Some(&json!(fname))
+        );
+        let a_events =
+            drain_session_updated_downloads(&mut ctrl_ws_a, std::time::Duration::from_millis(300))
+                .await;
         assert!(
-            a_events.iter().any(|d| d.get("suggestedFilename") == Some(&json!(fname))),
+            a_events
+                .iter()
+                .any(|d| d.get("suggestedFilename") == Some(&json!(fname))),
             "owner A stream must receive sessionUpdated for {fname}; got {a_events:?}"
         );
-        let b_events = drain_session_updated_downloads(&mut ctrl_ws_b, std::time::Duration::from_millis(200)).await;
+        let b_events =
+            drain_session_updated_downloads(&mut ctrl_ws_b, std::time::Duration::from_millis(200))
+                .await;
         assert!(
-            !b_events.iter().any(|d| d.get("suggestedFilename") == Some(&json!(fname))),
+            !b_events
+                .iter()
+                .any(|d| d.get("suggestedFilename") == Some(&json!(fname))),
             "Tab B stream must NEVER receive Tab A download {fname}: {b_events:?}"
         );
         let b_dto = resp_json(
@@ -4621,7 +5399,10 @@ async fn test_real_chromium_f1_confinement_and_two_tab_nested_oopif_attribution(
                 .unwrap(),
         )
         .await;
-        assert!(b_dto["lastDownload"].is_null(), "Tab B DTO must remain untouched: {b_dto}");
+        assert!(
+            b_dto["lastDownload"].is_null(),
+            "Tab B DTO must remain untouched: {b_dto}"
+        );
     }
 
     // Now Tab B initiates its own download and must appear ONLY on Tab B
@@ -4664,10 +5445,18 @@ async fn test_real_chromium_f1_confinement_and_two_tab_nested_oopif_attribution(
         tokio::time::sleep(std::time::Duration::from_millis(60)).await;
     }
     assert_eq!(std::fs::read_to_string(&b_path).unwrap(), "bytes-b-own");
-    let b_events = drain_session_updated_downloads(&mut ctrl_ws_b, std::time::Duration::from_millis(300)).await;
-    assert!(b_events.iter().any(|d| d.get("suggestedFilename") == Some(&json!("b-own.bin"))));
-    let a_leaked_b = drain_session_updated_downloads(&mut ctrl_ws_a, std::time::Duration::from_millis(200)).await;
-    assert!(!a_leaked_b.iter().any(|d| d.get("suggestedFilename") == Some(&json!("b-own.bin"))));
+    let b_events =
+        drain_session_updated_downloads(&mut ctrl_ws_b, std::time::Duration::from_millis(300))
+            .await;
+    assert!(b_events
+        .iter()
+        .any(|d| d.get("suggestedFilename") == Some(&json!("b-own.bin"))));
+    let a_leaked_b =
+        drain_session_updated_downloads(&mut ctrl_ws_a, std::time::Duration::from_millis(200))
+            .await;
+    assert!(!a_leaked_b
+        .iter()
+        .any(|d| d.get("suggestedFilename") == Some(&json!("b-own.bin"))));
 
     // F2 lifecycle: delayed progress across iframe detach while A root target stays live
     let slow_cid = a_id;
@@ -4701,7 +5490,10 @@ async fn test_real_chromium_f1_confinement_and_two_tab_nested_oopif_attribution(
         if dto.pointer("/lastDownload/suggestedFilename") == Some(&json!("a-slow.bin")) {
             break;
         }
-        assert!(tokio::time::Instant::now() < slow_wait, "a-slow.bin did not register on Tab A");
+        assert!(
+            tokio::time::Instant::now() < slow_wait,
+            "a-slow.bin did not register on Tab A"
+        );
         tokio::time::sleep(std::time::Duration::from_millis(50)).await;
     }
     let rm_cid = a_id;
@@ -4739,7 +5531,10 @@ async fn test_real_chromium_f1_confinement_and_two_tab_nested_oopif_attribution(
         }
         tokio::time::sleep(std::time::Duration::from_millis(60)).await;
     }
-    assert_eq!(slow_dto.pointer("/lastDownload/state"), Some(&json!("completed")));
+    assert_eq!(
+        slow_dto.pointer("/lastDownload/state"),
+        Some(&json!("completed"))
+    );
     let b_after_slow = resp_json(
         client
             .get(format!("http://{addr}/api/browser/sessions/{sid_b}"))
@@ -4749,7 +5544,10 @@ async fn test_real_chromium_f1_confinement_and_two_tab_nested_oopif_attribution(
             .unwrap(),
     )
     .await;
-    assert_eq!(b_after_slow.pointer("/lastDownload/suggestedFilename"), Some(&json!("b-own.bin")));
+    assert_eq!(
+        b_after_slow.pointer("/lastDownload/suggestedFilename"),
+        Some(&json!("b-own.bin"))
+    );
 
     // Closing Tab A and creating replacement session A2 must have clean None lastDownload
     drop(ws_a);
@@ -4858,7 +5656,9 @@ async fn test_real_chromium_two_viewer_devtools_transfer_and_native_held_input_r
 
     let site_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let site_port = site_listener.local_addr().unwrap().port();
-    tokio::spawn(async move { axum::serve(site_listener, site_router).await.unwrap(); });
+    tokio::spawn(async move {
+        axum::serve(site_listener, site_router).await.unwrap();
+    });
 
     let browser_cfg = BrowserHostConfig {
         enabled: true,
@@ -4880,9 +5680,12 @@ async fn test_real_chromium_two_viewer_devtools_transfer_and_native_held_input_r
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     tokio::spawn(async move {
-        axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>())
-            .await
-            .unwrap();
+        axum::serve(
+            listener,
+            app.into_make_service_with_connect_info::<SocketAddr>(),
+        )
+        .await
+        .unwrap();
     });
 
     let client = reqwest::Client::new();
@@ -4918,7 +5721,11 @@ async fn test_real_chromium_two_viewer_devtools_transfer_and_native_held_input_r
         .get_native_target_id(&sid)
         .await
         .expect("native target id");
-    let handle = state.browser_host.ensure_running("dt-f3r2", false).await.unwrap();
+    let handle = state
+        .browser_host
+        .ensure_running("dt-f3r2", false)
+        .await
+        .unwrap();
     let (mut raw_ws, _) = tokio_tungstenite::connect_async(&handle.ws_endpoint)
         .await
         .unwrap();
@@ -4966,7 +5773,9 @@ async fn test_real_chromium_two_viewer_devtools_transfer_and_native_held_input_r
     // 1. viewer-a acquires control; viewer-b cannot steal or mint DevTools while A holds
     let lease_a = acquire_control_http(&client, addr, &sid, &tokens[0], "viewer-a").await;
     let b_steal = client
-        .post(format!("http://{addr}/api/browser/sessions/{sid}/control/acquire"))
+        .post(format!(
+            "http://{addr}/api/browser/sessions/{sid}/control/acquire"
+        ))
         .header(AUTHORIZATION, format!("Bearer {}", tokens[1]))
         .header(ORIGIN, "http://127.0.0.1:5173")
         .header(CONTENT_TYPE, "application/json")
@@ -4996,13 +5805,27 @@ async fn test_real_chromium_two_viewer_devtools_transfer_and_native_held_input_r
     // Commit pre-fence JS and spawn owned cross-origin OOPIF
     let mut a_id = 1u64;
     for (method, params) in [
-        ("Target.setAutoAttach", json!({ "autoAttach": true, "waitForDebuggerOnStart": false, "flatten": true })),
-        ("Runtime.evaluate", json!({ "expression": format!("window.__preFence='committed-by-a'; window.spawnChild('http://localhost:{site_port}')"), "returnByValue": true })),
+        (
+            "Target.setAutoAttach",
+            json!({ "autoAttach": true, "waitForDebuggerOnStart": false, "flatten": true }),
+        ),
+        (
+            "Runtime.evaluate",
+            json!({ "expression": format!("window.__preFence='committed-by-a'; window.spawnChild('http://localhost:{site_port}')"), "returnByValue": true }),
+        ),
     ] {
         let cid = a_id;
         a_id += 1;
-        ws_a.send(WsMsg::Text(json!({ "id": cid, "method": method, "params": params }).to_string().into())).await.unwrap();
-        wait_cdp_response(&mut ws_a, cid, std::time::Duration::from_secs(3)).await.unwrap();
+        ws_a.send(WsMsg::Text(
+            json!({ "id": cid, "method": method, "params": params })
+                .to_string()
+                .into(),
+        ))
+        .await
+        .unwrap();
+        wait_cdp_response(&mut ws_a, cid, std::time::Duration::from_secs(3))
+            .await
+            .unwrap();
     }
     let mut child_sid = None;
     let c_deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(5);
@@ -5014,7 +5837,10 @@ async fn test_real_chromium_two_viewer_devtools_transfer_and_native_held_input_r
             if v.get("method") == Some(&json!("Target.attachedToTarget"))
                 && v.pointer("/params/targetInfo/type") == Some(&json!("iframe"))
             {
-                child_sid = v.pointer("/params/sessionId").and_then(Value::as_str).map(str::to_string);
+                child_sid = v
+                    .pointer("/params/sessionId")
+                    .and_then(Value::as_str)
+                    .map(str::to_string);
             }
         }
     }
@@ -5022,42 +5848,104 @@ async fn test_real_chromium_two_viewer_devtools_transfer_and_native_held_input_r
 
     // Unsupported stateful Input.* denied on root and owned child
     for (method, params, sopt) in [
-        ("Input.dispatchTouchEvent", json!({ "type": "touchStart", "touchPoints": [] }), None),
-        ("Input.dispatchDragEvent", json!({ "type": "dragEnter", "x": 10, "y": 10, "data": { "items": [], "dragOperationsMask": 1 } }), None),
-        ("Input.synthesizeTapGesture", json!({ "x": 10, "y": 10 }), Some(child_sid.as_str())),
-        ("Input.imeSetComposition", json!({ "text": "x", "selectionStart": 0, "selectionEnd": 1 }), None),
+        (
+            "Input.dispatchTouchEvent",
+            json!({ "type": "touchStart", "touchPoints": [] }),
+            None,
+        ),
+        (
+            "Input.dispatchDragEvent",
+            json!({ "type": "dragEnter", "x": 10, "y": 10, "data": { "items": [], "dragOperationsMask": 1 } }),
+            None,
+        ),
+        (
+            "Input.synthesizeTapGesture",
+            json!({ "x": 10, "y": 10 }),
+            Some(child_sid.as_str()),
+        ),
+        (
+            "Input.imeSetComposition",
+            json!({ "text": "x", "selectionStart": 0, "selectionEnd": 1 }),
+            None,
+        ),
     ] {
         let cid = a_id;
         a_id += 1;
         let mut msg = json!({ "id": cid, "method": method, "params": params });
-        if let Some(s) = sopt { msg["sessionId"] = json!(s); }
-        ws_a.send(WsMsg::Text(msg.to_string().into())).await.unwrap();
-        let err = wait_cdp_response(&mut ws_a, cid, std::time::Duration::from_secs(2)).await.unwrap();
-        assert_eq!(err["error"]["code"], -32601, "unsupported {method} must deny");
+        if let Some(s) = sopt {
+            msg["sessionId"] = json!(s);
+        }
+        ws_a.send(WsMsg::Text(msg.to_string().into()))
+            .await
+            .unwrap();
+        let err = wait_cdp_response(&mut ws_a, cid, std::time::Duration::from_secs(2))
+            .await
+            .unwrap();
+        assert_eq!(
+            err["error"]["code"], -32601,
+            "unsupported {method} must deny"
+        );
     }
 
     // 2. viewer-a sends keyDown (ShiftLeft), rawKeyDown (KeyA), and mousePressed (left) via DevTools WS
     for (method, params) in [
-        ("Input.dispatchKeyEvent", json!({ "type": "keyDown", "key": "Shift", "code": "ShiftLeft", "windowsVirtualKeyCode": 16, "nativeVirtualKeyCode": 16, "modifiers": 8 })),
-        ("Input.dispatchKeyEvent", json!({ "type": "rawKeyDown", "key": "a", "code": "KeyA", "windowsVirtualKeyCode": 65, "nativeVirtualKeyCode": 65, "modifiers": 8 })),
-        ("Input.dispatchMouseEvent", json!({ "type": "mousePressed", "x": 50, "y": 20, "button": "left", "clickCount": 1, "modifiers": 8 })),
+        (
+            "Input.dispatchKeyEvent",
+            json!({ "type": "keyDown", "key": "Shift", "code": "ShiftLeft", "windowsVirtualKeyCode": 16, "nativeVirtualKeyCode": 16, "modifiers": 8 }),
+        ),
+        (
+            "Input.dispatchKeyEvent",
+            json!({ "type": "rawKeyDown", "key": "a", "code": "KeyA", "windowsVirtualKeyCode": 65, "nativeVirtualKeyCode": 65, "modifiers": 8 }),
+        ),
+        (
+            "Input.dispatchMouseEvent",
+            json!({ "type": "mousePressed", "x": 50, "y": 20, "button": "left", "clickCount": 1, "modifiers": 8 }),
+        ),
     ] {
         let cid = a_id;
         a_id += 1;
-        ws_a.send(WsMsg::Text(json!({ "id": cid, "method": method, "params": params }).to_string().into())).await.unwrap();
-        let r = wait_cdp_response(&mut ws_a, cid, std::time::Duration::from_secs(2)).await.unwrap();
-        assert!(r.get("error").is_none(), "expected hold success for {method}: {r}");
+        ws_a.send(WsMsg::Text(
+            json!({ "id": cid, "method": method, "params": params })
+                .to_string()
+                .into(),
+        ))
+        .await
+        .unwrap();
+        let r = wait_cdp_response(&mut ws_a, cid, std::time::Duration::from_secs(2))
+            .await
+            .unwrap();
+        assert!(
+            r.get("error").is_none(),
+            "expected hold success for {method}: {r}"
+        );
     }
 
     // Verify independent Chromium DOM observed keydown + mousedown BEFORE release
     let held_log = read_dom_log(&mut raw_ws, &mut raw_id, &attach).await;
-    assert!(held_log.iter().any(|e| e["type"] == "keydown" && e["code"] == "ShiftLeft"), "{held_log:?}");
-    assert!(held_log.iter().any(|e| e["type"] == "keydown" && e["code"] == "KeyA"), "{held_log:?}");
-    assert!(held_log.iter().any(|e| e["type"] == "mousedown" && e["button"] == 0), "{held_log:?}");
+    assert!(
+        held_log
+            .iter()
+            .any(|e| e["type"] == "keydown" && e["code"] == "ShiftLeft"),
+        "{held_log:?}"
+    );
+    assert!(
+        held_log
+            .iter()
+            .any(|e| e["type"] == "keydown" && e["code"] == "KeyA"),
+        "{held_log:?}"
+    );
+    assert!(
+        held_log
+            .iter()
+            .any(|e| e["type"] == "mousedown" && e["button"] == 0),
+        "{held_log:?}"
+    );
 
     // 3. Control transfer (release A -> acquire B): native keyup/mouseup must fire BEFORE B acquires!
     let rel_a = client
-        .post(format!("http://{addr}/api/browser/sessions/{sid}/control/release"))
+        .post(format!(
+            "http://{addr}/api/browser/sessions/{sid}/control/release"
+        ))
         .header(AUTHORIZATION, format!("Bearer {}", tokens[0]))
         .header(ORIGIN, "http://127.0.0.1:5173")
         .header(CONTENT_TYPE, "application/json")
@@ -5068,13 +5956,30 @@ async fn test_real_chromium_two_viewer_devtools_transfer_and_native_held_input_r
     assert_eq!(rel_a.status(), StatusCode::OK);
 
     let after_release_log = read_dom_log(&mut raw_ws, &mut raw_id, &attach).await;
-    assert!(after_release_log.iter().any(|e| e["type"] == "keyup" && e["code"] == "ShiftLeft"), "{after_release_log:?}");
-    assert!(after_release_log.iter().any(|e| e["type"] == "keyup" && e["code"] == "KeyA"), "{after_release_log:?}");
-    assert!(after_release_log.iter().any(|e| e["type"] == "mouseup" && e["button"] == 0), "{after_release_log:?}");
+    assert!(
+        after_release_log
+            .iter()
+            .any(|e| e["type"] == "keyup" && e["code"] == "ShiftLeft"),
+        "{after_release_log:?}"
+    );
+    assert!(
+        after_release_log
+            .iter()
+            .any(|e| e["type"] == "keyup" && e["code"] == "KeyA"),
+        "{after_release_log:?}"
+    );
+    assert!(
+        after_release_log
+            .iter()
+            .any(|e| e["type"] == "mouseup" && e["button"] == 0),
+        "{after_release_log:?}"
+    );
 
     // Old viewer-a asset fetch & WS reconnect & re-mint are all denied
     let old_asset = client
-        .get(format!("http://{addr}/api/browser/devtools/{dt_tok_a}/devtools_app.html"))
+        .get(format!(
+            "http://{addr}/api/browser/devtools/{dt_tok_a}/devtools_app.html"
+        ))
         .send()
         .await
         .unwrap();
@@ -5106,7 +6011,9 @@ async fn test_real_chromium_two_viewer_devtools_transfer_and_native_held_input_r
         "method": "Runtime.evaluate",
         "params": { "expression": "document.getElementById('dom-marker').textContent='by-b'; window.__preFence", "returnByValue": true }
     }).to_string().into())).await.unwrap();
-    let pre_check = wait_cdp_response(&mut ws_b, b_id, std::time::Duration::from_secs(3)).await.unwrap();
+    let pre_check = wait_cdp_response(&mut ws_b, b_id, std::time::Duration::from_secs(3))
+        .await
+        .unwrap();
     b_id += 1;
     assert_eq!(pre_check["result"]["result"]["value"], "committed-by-a");
 
@@ -5149,7 +6056,9 @@ async fn test_real_chromium_two_viewer_devtools_transfer_and_native_held_input_r
         "method": "Input.dispatchKeyEvent",
         "params": { "type": "keyUp", "key": "m", "code": "KeyM", "windowsVirtualKeyCode": 77, "nativeVirtualKeyCode": 77 }
     }).to_string().into())).await.unwrap();
-    wait_cdp_response(&mut ws_b, b_id, std::time::Duration::from_secs(2)).await.unwrap();
+    wait_cdp_response(&mut ws_b, b_id, std::time::Duration::from_secs(2))
+        .await
+        .unwrap();
     b_id += 1;
     assert!(read_dom_log(&mut raw_ws, &mut raw_id, &attach)
         .await
@@ -5162,7 +6071,9 @@ async fn test_real_chromium_two_viewer_devtools_transfer_and_native_held_input_r
         "method": "Input.dispatchKeyEvent",
         "params": { "type": "keyDown", "key": "n", "code": "KeyN", "windowsVirtualKeyCode": 78, "nativeVirtualKeyCode": 78 }
     }).to_string().into())).await.unwrap();
-    wait_cdp_response(&mut ws_b, b_id, std::time::Duration::from_secs(2)).await.unwrap();
+    wait_cdp_response(&mut ws_b, b_id, std::time::Duration::from_secs(2))
+        .await
+        .unwrap();
     b_id += 1;
     ctrl_b
         .send(WsMsg::Text(
@@ -5194,7 +6105,10 @@ async fn test_real_chromium_two_viewer_devtools_transfer_and_native_held_input_r
         }
         tokio::time::sleep(std::time::Duration::from_millis(40)).await;
     }
-    assert!(saw_n_up, "mixed CDP keyDown + UI keyUp must release KeyN in Chromium DOM");
+    assert!(
+        saw_n_up,
+        "mixed CDP keyDown + UI keyUp must release KeyN in Chromium DOM"
+    );
 
     // 5. DevTools WS close while holding KeyC releases KeyC natively in Chromium DOM
     ws_b.send(WsMsg::Text(json!({
@@ -5202,7 +6116,9 @@ async fn test_real_chromium_two_viewer_devtools_transfer_and_native_held_input_r
         "method": "Input.dispatchKeyEvent",
         "params": { "type": "keyDown", "key": "c", "code": "KeyC", "windowsVirtualKeyCode": 67, "nativeVirtualKeyCode": 67 }
     }).to_string().into())).await.unwrap();
-    wait_cdp_response(&mut ws_b, b_id, std::time::Duration::from_secs(2)).await.unwrap();
+    wait_cdp_response(&mut ws_b, b_id, std::time::Duration::from_secs(2))
+        .await
+        .unwrap();
     drop(ws_b);
     let deadline_c = tokio::time::Instant::now() + std::time::Duration::from_secs(3);
     let mut saw_c_up = false;
@@ -5217,22 +6133,29 @@ async fn test_real_chromium_two_viewer_devtools_transfer_and_native_held_input_r
         }
         tokio::time::sleep(std::time::Duration::from_millis(40)).await;
     }
-    assert!(saw_c_up, "closing DevTools WS with held KeyC must natively release KeyC");
+    assert!(
+        saw_c_up,
+        "closing DevTools WS with held KeyC must natively release KeyC"
+    );
 
     // 6. Same-viewer reacquire releases held KeyD and revokes old epoch DevTools token
     let lease_b_reacq = acquire_control_http(&client, addr, &sid, &tokens[1], "viewer-b").await;
     let dt_tok_b2 =
-        mint_devtools_probe_token(&client, addr, &sid, &tokens[1], "viewer-b", &lease_b_reacq).await;
-    let (mut ws_b2, _) =
-        tokio_tungstenite::connect_async(format!("ws://{addr}/api/browser/devtools/{dt_tok_b2}/ws"))
-            .await
-            .unwrap();
+        mint_devtools_probe_token(&client, addr, &sid, &tokens[1], "viewer-b", &lease_b_reacq)
+            .await;
+    let (mut ws_b2, _) = tokio_tungstenite::connect_async(format!(
+        "ws://{addr}/api/browser/devtools/{dt_tok_b2}/ws"
+    ))
+    .await
+    .unwrap();
     ws_b2.send(WsMsg::Text(json!({
         "id": 1,
         "method": "Input.dispatchKeyEvent",
         "params": { "type": "keyDown", "key": "d", "code": "KeyD", "windowsVirtualKeyCode": 68, "nativeVirtualKeyCode": 68 }
     }).to_string().into())).await.unwrap();
-    wait_cdp_response(&mut ws_b2, 1, std::time::Duration::from_secs(2)).await.unwrap();
+    wait_cdp_response(&mut ws_b2, 1, std::time::Duration::from_secs(2))
+        .await
+        .unwrap();
 
     let lease_b2 = acquire_control_http(&client, addr, &sid, &tokens[1], "viewer-b").await;
     assert_ne!(lease_b_reacq, lease_b2);
@@ -5241,7 +6164,9 @@ async fn test_real_chromium_two_viewer_devtools_transfer_and_native_held_input_r
         .iter()
         .any(|e| e["type"] == "keyup" && e["code"] == "KeyD"));
     let b2_asset = client
-        .get(format!("http://{addr}/api/browser/devtools/{dt_tok_b2}/devtools_app.html"))
+        .get(format!(
+            "http://{addr}/api/browser/devtools/{dt_tok_b2}/devtools_app.html"
+        ))
         .send()
         .await
         .unwrap();
@@ -5250,10 +6175,11 @@ async fn test_real_chromium_two_viewer_devtools_transfer_and_native_held_input_r
     // 7. Auth session revocation closes active DevTools WS
     let dt_tok_b3 =
         mint_devtools_probe_token(&client, addr, &sid, &tokens[1], "viewer-b", &lease_b2).await;
-    let (mut ws_b3, _) =
-        tokio_tungstenite::connect_async(format!("ws://{addr}/api/browser/devtools/{dt_tok_b3}/ws"))
-            .await
-            .unwrap();
+    let (mut ws_b3, _) = tokio_tungstenite::connect_async(format!(
+        "ws://{addr}/api/browser/devtools/{dt_tok_b3}/ws"
+    ))
+    .await
+    .unwrap();
     let rev = client
         .delete(format!("http://{addr}/api/auth/sessions/auth-b"))
         .header(AUTHORIZATION, format!("Bearer {}", tokens[0]))
@@ -5265,7 +6191,10 @@ async fn test_real_chromium_two_viewer_devtools_transfer_and_native_held_input_r
     let closed_b3 = tokio::time::timeout(std::time::Duration::from_secs(2), ws_b3.next())
         .await
         .unwrap();
-    assert!(matches!(closed_b3, None | Some(Ok(WsMsg::Close(_))) | Some(Err(_))));
+    assert!(matches!(
+        closed_b3,
+        None | Some(Ok(WsMsg::Close(_))) | Some(Err(_))
+    ));
 
     drop(ws_a);
     drop(raw_ws);
@@ -5315,9 +6244,12 @@ async fn test_devtools_stalled_write_omits_reply_keeps_control_unavailable() {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     tokio::spawn(async move {
-        axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>())
-            .await
-            .unwrap();
+        axum::serve(
+            listener,
+            app.into_make_service_with_connect_info::<SocketAddr>(),
+        )
+        .await
+        .unwrap();
     });
 
     let sid = insert_running_session("dt-omit", false, "inc-omit", "TARGET-OMIT").await;
@@ -5347,12 +6279,19 @@ async fn test_devtools_stalled_write_omits_reply_keeps_control_unavailable() {
     .unwrap();
     let rec_deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(2);
     while tokio::time::Instant::now() < rec_deadline {
-        if recorded_cmds.lock().iter().any(|(m, _)| m == "Input.dispatchKeyEvent") {
+        if recorded_cmds
+            .lock()
+            .iter()
+            .any(|(m, _)| m == "Input.dispatchKeyEvent")
+        {
             break;
         }
         tokio::time::sleep(std::time::Duration::from_millis(10)).await;
     }
-    assert!(recorded_cmds.lock().iter().any(|(m, _)| m == "Input.dispatchKeyEvent"));
+    assert!(recorded_cmds
+        .lock()
+        .iter()
+        .any(|(m, _)| m == "Input.dispatchKeyEvent"));
 
     // Simulate stalled reply + keyUp rejection on cleanup so native outcome remains uncertain.
     behavior.reject_keyup.store(true, Ordering::Release);
@@ -5361,7 +6300,9 @@ async fn test_devtools_stalled_write_omits_reply_keeps_control_unavailable() {
 
     // Control acquisition for successor viewer-b must fail closed with 503 inputUnavailable while uncertain!
     let b_acq = client
-        .post(format!("http://{addr}/api/browser/sessions/{sid}/control/acquire"))
+        .post(format!(
+            "http://{addr}/api/browser/sessions/{sid}/control/acquire"
+        ))
         .header(AUTHORIZATION, format!("Bearer {}", tokens[1]))
         .header(ORIGIN, "http://127.0.0.1:5173")
         .header(CONTENT_TYPE, "application/json")

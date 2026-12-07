@@ -38,6 +38,7 @@ function Harness() {
           <WorkspaceGitPanel
             project={fixture.target.project}
             target={fixture.target}
+            onOpenCommitDiff={vi.fn()}
           />
         </div>
       </div>
