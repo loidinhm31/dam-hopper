@@ -16,7 +16,9 @@ use dam_hopper_server::api::browser_host::{
     get_or_create_input_manager, global_session_registry, X_BROWSER_LEASE,
 };
 use dam_hopper_server::api::build_router_with_origins;
-use dam_hopper_server::auth::model::{chrono_to_bson, AuthClaims, AuthSession, UserRecord, UserRole};
+use dam_hopper_server::auth::model::{
+    chrono_to_bson, AuthClaims, AuthSession, UserRecord, UserRole,
+};
 use dam_hopper_server::auth::policy::AUTH_PROTOCOL_VERSION;
 use dam_hopper_server::auth::AuthService;
 use dam_hopper_server::browser_host::input::{
@@ -24,7 +26,9 @@ use dam_hopper_server::browser_host::input::{
     MAX_RELIABLE_RECORDS,
 };
 use dam_hopper_server::browser_host::protocol::TargetGeometry;
-use dam_hopper_server::browser_host::session::{CreateSessionRequest, SessionError, ViewportRequest};
+use dam_hopper_server::browser_host::session::{
+    CreateSessionRequest, SessionError, ViewportRequest,
+};
 use dam_hopper_server::config::{DamHopperConfig, FeaturesConfig, GlobalConfig, WorkspaceInfo};
 use dam_hopper_server::crypto::DamHopperOpaqueSuite;
 use dam_hopper_server::diagnostics::DiagnosticStore;
@@ -67,7 +71,8 @@ fn create_test_state(workspace_root: PathBuf, no_auth: bool) -> AppState {
     let store_path = workspace_root.join(".dam-hopper/agent-store");
     let agent_store = AgentStoreService::new(store_path);
     let fs = FsSubsystem::new(vec![]);
-    let tunnel_manager = TunnelSessionManager::new(Arc::new(event_sink.clone()), Arc::new(CloudflaredDriver));
+    let tunnel_manager =
+        TunnelSessionManager::new(Arc::new(event_sink.clone()), Arc::new(CloudflaredDriver));
     let diagnostics = DiagnosticStore::new(workspace_root.join("diagnostics.jsonl"));
 
     let state = AppState::new(
@@ -178,7 +183,9 @@ async fn test_rest_control_lease_lifecycle() {
     // 1. Viewer 1 acquires lease -> 200 OK
     let req_acq1 = Request::builder()
         .method("POST")
-        .uri(format!("/api/browser/sessions/{session_id}/control/acquire"))
+        .uri(format!(
+            "/api/browser/sessions/{session_id}/control/acquire"
+        ))
         .header(AUTHORIZATION, format!("Bearer {token}"))
         .header(CONTENT_TYPE, "application/json")
         .body(Body::from(
@@ -193,7 +200,9 @@ async fn test_rest_control_lease_lifecycle() {
     let resp_acq1 = app.clone().oneshot(req_acq1).await.unwrap();
     assert_eq!(resp_acq1.status(), StatusCode::OK);
     let body_acq1: Value = serde_json::from_slice(
-        &axum::body::to_bytes(resp_acq1.into_body(), 1024 * 1024).await.unwrap(),
+        &axum::body::to_bytes(resp_acq1.into_body(), 1024 * 1024)
+            .await
+            .unwrap(),
     )
     .unwrap();
     let lease_token = body_acq1["leaseToken"].as_str().unwrap().to_string();
@@ -201,7 +210,9 @@ async fn test_rest_control_lease_lifecycle() {
     // 2. Viewer 2 tries to acquire lease -> 409 Conflict (no silent steal)
     let req_acq2 = Request::builder()
         .method("POST")
-        .uri(format!("/api/browser/sessions/{session_id}/control/acquire"))
+        .uri(format!(
+            "/api/browser/sessions/{session_id}/control/acquire"
+        ))
         .header(AUTHORIZATION, format!("Bearer {token}"))
         .header(CONTENT_TYPE, "application/json")
         .body(Body::from(
@@ -234,7 +245,9 @@ async fn test_rest_control_lease_lifecycle() {
         .uri(format!("/api/browser/sessions/{session_id}/control/renew"))
         .header(AUTHORIZATION, format!("Bearer {token}"))
         .header(CONTENT_TYPE, "application/json")
-        .body(Body::from(json!({ "leaseToken": "fake-token" }).to_string()))
+        .body(Body::from(
+            json!({ "leaseToken": "fake-token" }).to_string(),
+        ))
         .unwrap();
 
     let resp_fake = app.clone().oneshot(req_fake_renew).await.unwrap();
@@ -243,7 +256,9 @@ async fn test_rest_control_lease_lifecycle() {
     // 5. Release lease -> 200 OK
     let req_release = Request::builder()
         .method("POST")
-        .uri(format!("/api/browser/sessions/{session_id}/control/release"))
+        .uri(format!(
+            "/api/browser/sessions/{session_id}/control/release"
+        ))
         .header(AUTHORIZATION, format!("Bearer {token}"))
         .header(CONTENT_TYPE, "application/json")
         .body(Body::from(json!({ "leaseToken": lease_token }).to_string()))
@@ -254,7 +269,9 @@ async fn test_rest_control_lease_lifecycle() {
     // 6. Viewer 2 can now acquire lease -> 200 OK
     let req_acq2_after = Request::builder()
         .method("POST")
-        .uri(format!("/api/browser/sessions/{session_id}/control/acquire"))
+        .uri(format!(
+            "/api/browser/sessions/{session_id}/control/acquire"
+        ))
         .header(AUTHORIZATION, format!("Bearer {token}"))
         .header(CONTENT_TYPE, "application/json")
         .body(Body::from(
@@ -325,7 +342,9 @@ async fn test_viewport_update_and_epochs() {
     let resp_vp = app.clone().oneshot(req_vp).await.unwrap();
     assert_eq!(resp_vp.status(), StatusCode::OK);
     let body_vp: Value = serde_json::from_slice(
-        &axum::body::to_bytes(resp_vp.into_body(), 1024 * 1024).await.unwrap(),
+        &axum::body::to_bytes(resp_vp.into_body(), 1024 * 1024)
+            .await
+            .unwrap(),
     )
     .unwrap();
 
@@ -409,7 +428,9 @@ async fn test_viewport_sanitized_noop_and_flood_coalescing() {
     let resp_noop = app.clone().oneshot(req_noop).await.unwrap();
     assert_eq!(resp_noop.status(), StatusCode::OK);
     let body_noop: Value = serde_json::from_slice(
-        &axum::body::to_bytes(resp_noop.into_body(), 1024 * 1024).await.unwrap(),
+        &axum::body::to_bytes(resp_noop.into_body(), 1024 * 1024)
+            .await
+            .unwrap(),
     )
     .unwrap();
     assert_eq!(body_noop["viewportEpoch"].as_str().unwrap(), "1");
@@ -434,7 +455,9 @@ async fn test_viewport_sanitized_noop_and_flood_coalescing() {
     let resp_max = app.clone().oneshot(req_max).await.unwrap();
     assert_eq!(resp_max.status(), StatusCode::OK);
     let body_max: Value = serde_json::from_slice(
-        &axum::body::to_bytes(resp_max.into_body(), 1024 * 1024).await.unwrap(),
+        &axum::body::to_bytes(resp_max.into_body(), 1024 * 1024)
+            .await
+            .unwrap(),
     )
     .unwrap();
     assert_eq!(body_max["viewportEpoch"].as_str().unwrap(), "2");
@@ -458,7 +481,9 @@ async fn test_viewport_sanitized_noop_and_flood_coalescing() {
     let resp_clamped_noop = app.clone().oneshot(req_clamped_noop).await.unwrap();
     assert_eq!(resp_clamped_noop.status(), StatusCode::OK);
     let body_clamped: Value = serde_json::from_slice(
-        &axum::body::to_bytes(resp_clamped_noop.into_body(), 1024 * 1024).await.unwrap(),
+        &axum::body::to_bytes(resp_clamped_noop.into_body(), 1024 * 1024)
+            .await
+            .unwrap(),
     )
     .unwrap();
     assert_eq!(
@@ -509,8 +534,15 @@ async fn test_viewport_sanitized_noop_and_flood_coalescing() {
     assert_eq!(coalesced_req.width, 800);
     assert_eq!(coalesced_req.height, 600);
     assert_eq!(coalesced_req.dpr, 1.5);
-    assert_eq!(waiters.len(), 2, "both followers share the single coalesced pending slot");
-    assert!(reg.take_next_coalesced_viewport(&session_id).await.is_none());
+    assert_eq!(
+        waiters.len(),
+        2,
+        "both followers share the single coalesced pending slot"
+    );
+    assert!(reg
+        .take_next_coalesced_viewport(&session_id)
+        .await
+        .is_none());
 }
 
 #[test]
@@ -551,7 +583,10 @@ fn test_fraction_to_css_mapping_and_boundaries() {
 #[tokio::test]
 async fn test_reliable_queue_coalescing_and_sequence_gap() {
     let input_mgr = dam_hopper_server::browser_host::input::SessionInputManager::new();
-    let (token, _) = input_mgr.acquire_lease("viewer-queue", "human").await.unwrap();
+    let (token, _) = input_mgr
+        .acquire_lease("viewer-queue", "human")
+        .await
+        .unwrap();
 
     let make_move = |seq: u64, u: f64, v: f64| InputMessage {
         browser_session_id: "s1".to_string(),
@@ -565,10 +600,16 @@ async fn test_reliable_queue_coalescing_and_sequence_gap() {
     };
 
     // Send move seq 1
-    assert!(input_mgr.enqueue_input(make_move(1, 0.1, 0.1)).await.is_ok());
+    assert!(input_mgr
+        .enqueue_input(make_move(1, 0.1, 0.1))
+        .await
+        .is_ok());
 
     // Send adjacent move seq 2 -> coalesced
-    assert!(input_mgr.enqueue_input(make_move(2, 0.2, 0.2)).await.is_ok());
+    assert!(input_mgr
+        .enqueue_input(make_move(2, 0.2, 0.2))
+        .await
+        .is_ok());
 
     // Send button down seq 3 -> barrier event
     let down_msg = InputMessage {
@@ -589,21 +630,39 @@ async fn test_reliable_queue_coalescing_and_sequence_gap() {
     assert!(input_mgr.enqueue_input(down_msg).await.is_ok());
 
     // Duplicate seq 3 ignored
-    let dup_res = input_mgr.enqueue_input(make_move(3, 0.2, 0.2)).await.unwrap();
+    let dup_res = input_mgr
+        .enqueue_input(make_move(3, 0.2, 0.2))
+        .await
+        .unwrap();
     assert_eq!(dup_res, None);
 
     // Sequence gap: send seq 5 instead of 4 -> revokes lease!
-    let gap_err = input_mgr.enqueue_input(make_move(5, 0.3, 0.3)).await.unwrap_err();
-    assert!(matches!(gap_err, InputError::SequenceGap { expected: 4, actual: 5 }));
+    let gap_err = input_mgr
+        .enqueue_input(make_move(5, 0.3, 0.3))
+        .await
+        .unwrap_err();
+    assert!(matches!(
+        gap_err,
+        InputError::SequenceGap {
+            expected: 4,
+            actual: 5
+        }
+    ));
 
     // Lease was revoked
-    assert_eq!(input_mgr.renew_lease(&token, None).await.unwrap_err(), InputError::LeaseNotFound);
+    assert_eq!(
+        input_mgr.renew_lease(&token, None).await.unwrap_err(),
+        InputError::LeaseNotFound
+    );
 }
 
 #[tokio::test]
 async fn test_saturation_queue_overflow_releases_held_keys() {
     let input_mgr = dam_hopper_server::browser_host::input::SessionInputManager::new();
-    let (token, _) = input_mgr.acquire_lease("viewer-saturate", "human").await.unwrap();
+    let (token, _) = input_mgr
+        .acquire_lease("viewer-saturate", "human")
+        .await
+        .unwrap();
 
     // Press Shift and Left button
     let shift_down = InputMessage {
@@ -661,7 +720,10 @@ async fn test_saturation_queue_overflow_releases_held_keys() {
 
     // Lease was revoked on overflow, releasing held keys
     let _releases = input_mgr.revoke_lease().await;
-    assert_eq!(input_mgr.renew_lease(&token, None).await.unwrap_err(), InputError::LeaseNotFound);
+    assert_eq!(
+        input_mgr.renew_lease(&token, None).await.unwrap_err(),
+        InputError::LeaseNotFound
+    );
 }
 #[tokio::test]
 async fn test_lease_renewal_clipped_to_auth_deadline() {
@@ -671,13 +733,19 @@ async fn test_lease_renewal_clipped_to_auth_deadline() {
     // Deadline in past -> LeaseExpired
     let past_deadline = Utc::now() - ChronoDuration::seconds(10);
     assert_eq!(
-        input_mgr.renew_lease(&token, Some(past_deadline)).await.unwrap_err(),
+        input_mgr
+            .renew_lease(&token, Some(past_deadline))
+            .await
+            .unwrap_err(),
         InputError::LeaseExpired
     );
 
     // Deadline in 5s -> renewed expiry is clipped to <= 5s
     let future_deadline = Utc::now() + ChronoDuration::seconds(5);
-    let exp_ms = input_mgr.renew_lease(&token, Some(future_deadline)).await.unwrap();
+    let exp_ms = input_mgr
+        .renew_lease(&token, Some(future_deadline))
+        .await
+        .unwrap();
     let now_ms = Utc::now().timestamp_millis();
     assert!(exp_ms - now_ms <= 6000);
 }
@@ -741,7 +809,9 @@ async fn test_selected_text_and_find_commands() {
     let resp_ok = app.clone().oneshot(req_with_header).await.unwrap();
     assert_eq!(resp_ok.status(), StatusCode::OK);
     let body_text: Value = serde_json::from_slice(
-        &axum::body::to_bytes(resp_ok.into_body(), 1024 * 1024).await.unwrap(),
+        &axum::body::to_bytes(resp_ok.into_body(), 1024 * 1024)
+            .await
+            .unwrap(),
     )
     .unwrap();
     assert_eq!(body_text["text"], "Hello CDP world!");
@@ -869,7 +939,10 @@ async fn test_viewport_coalescer_race_and_lease_revoked_exit() {
 
     // 6. Worker calls take_next_coalesced_viewport when pending is None:
     // It atomically retires active = false under the exact same lock!
-    assert!(reg.take_next_coalesced_viewport(&session_id).await.is_none());
+    assert!(reg
+        .take_next_coalesced_viewport(&session_id)
+        .await
+        .is_none());
 
     // 7. A subsequent request arrives immediately: because active was retired atomically,
     // it MUST become a new Leader, never a stranded follower!
@@ -915,11 +988,18 @@ async fn test_viewport_coalescer_race_and_lease_revoked_exit() {
     // Both queued waiters MUST resolve with explicit conflict error (not dropped or hung).
     let res1 = rx_f1.await.expect("waiter 1 channel not dropped");
     let res2 = rx_f2.await.expect("waiter 2 channel not dropped");
-    assert!(matches!(&res1, Err(SessionError::Conflict(msg)) if msg.contains("control lease revoked")));
-    assert!(matches!(&res2, Err(SessionError::Conflict(msg)) if msg.contains("control lease revoked")));
+    assert!(
+        matches!(&res1, Err(SessionError::Conflict(msg)) if msg.contains("control lease revoked"))
+    );
+    assert!(
+        matches!(&res2, Err(SessionError::Conflict(msg)) if msg.contains("control lease revoked"))
+    );
 
     // Coalescer is retired: take_next is None, next call becomes Leader.
-    assert!(reg.take_next_coalesced_viewport(&session_id).await.is_none());
+    assert!(reg
+        .take_next_coalesced_viewport(&session_id)
+        .await
+        .is_none());
     let fresh = reg
         .begin_viewport_transaction(&session_id, "admin-race-test", Some(1), 1280, 720, 1.0)
         .await
@@ -955,8 +1035,13 @@ async fn send_json(
         .unwrap();
     let resp = app.clone().oneshot(req).await.unwrap();
     let status = resp.status();
-    let bytes = axum::body::to_bytes(resp.into_body(), 1024 * 1024).await.unwrap();
-    (status, serde_json::from_slice(&bytes).unwrap_or(Value::Null))
+    let bytes = axum::body::to_bytes(resp.into_body(), 1024 * 1024)
+        .await
+        .unwrap();
+    (
+        status,
+        serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+    )
 }
 
 struct CounterFixture {
@@ -983,7 +1068,11 @@ async fn counter_fixture(principal: &str) -> CounterFixture {
             &CreateSessionRequest {
                 creation_key: uuid::Uuid::new_v4().to_string(),
                 url: "about:blank".to_string(),
-                viewport: ViewportRequest { width: 1280, height: 900, dpr: 1.0 },
+                viewport: ViewportRequest {
+                    width: 1280,
+                    height: 900,
+                    dpr: 1.0,
+                },
             },
             &[],
         )
@@ -995,7 +1084,13 @@ async fn counter_fixture(principal: &str) -> CounterFixture {
         .acquire_lease("v1", "human")
         .await
         .unwrap();
-    CounterFixture { app, token, session_id, lease_token, _tmp: tmp }
+    CounterFixture {
+        app,
+        token,
+        session_id,
+        lease_token,
+        _tmp: tmp,
+    }
 }
 
 #[tokio::test]
@@ -1028,10 +1123,20 @@ async fn test_rest_counters_reject_numbers_and_non_canonical_strings() {
             json!({ "leaseToken": fx.lease_token, "viewportEpoch": bad, "width": 1000, "height": 700, "dpr": 1.0 }),
         )
         .await;
-        assert_eq!(vp.0, StatusCode::UNPROCESSABLE_ENTITY, "viewportEpoch {bad} must be rejected");
+        assert_eq!(
+            vp.0,
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "viewportEpoch {bad} must be rejected"
+        );
         for (route, body) in [
-            ("navigate", json!({ "url": "about:blank", "navigationRevision": bad })),
-            ("history", json!({ "direction": "back", "navigationRevision": bad })),
+            (
+                "navigate",
+                json!({ "url": "about:blank", "navigationRevision": bad }),
+            ),
+            (
+                "history",
+                json!({ "direction": "back", "navigationRevision": bad }),
+            ),
             ("reload", json!({ "navigationRevision": bad })),
         ] {
             let res = send_json(
@@ -1052,8 +1157,14 @@ async fn test_rest_counters_reject_numbers_and_non_canonical_strings() {
     // Selection and profile-reset DTOs use the same canonical decimal wire format.
     for bad in &bad_values {
         for (route, body) in [
-            ("selection/start", json!({ "leaseToken": fx.lease_token, "navigationRevision": bad })),
-            ("selection/cancel", json!({ "leaseToken": fx.lease_token, "navigationRevision": bad })),
+            (
+                "selection/start",
+                json!({ "leaseToken": fx.lease_token, "navigationRevision": bad }),
+            ),
+            (
+                "selection/cancel",
+                json!({ "leaseToken": fx.lease_token, "navigationRevision": bad }),
+            ),
             (
                 "selection/artifacts",
                 json!({ "selectionRevision": bad, "terminalId": "t", "terminalIncarnation": "1" }),
@@ -1085,7 +1196,11 @@ async fn test_rest_counters_reject_numbers_and_non_canonical_strings() {
             json!({ "operationId": "op-1", "expectedProfileEpoch": bad, "confirmed": true }),
         )
         .await;
-        assert_eq!(reset.0, StatusCode::UNPROCESSABLE_ENTITY, "reset expectedProfileEpoch {bad}");
+        assert_eq!(
+            reset.0,
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "reset expectedProfileEpoch {bad}"
+        );
     }
     // Canonical string is accepted and the DTO is unchanged by the rejected attempts.
     let ok = send_json(
@@ -1124,23 +1239,63 @@ async fn test_rest_counters_round_trip_at_two_pow_53_plus_1_and_u64_max() {
     .await;
     assert_eq!(vp.0, StatusCode::OK, "{:?}", vp.1);
     assert_eq!(vp.1["viewportEpoch"], "9007199254740994");
-    let rl = send_json(&fx.app, "POST", &reload_uri, &fx.token, json!({ "navigationRevision": TWO_POW_53_PLUS_1 })).await;
+    let rl = send_json(
+        &fx.app,
+        "POST",
+        &reload_uri,
+        &fx.token,
+        json!({ "navigationRevision": TWO_POW_53_PLUS_1 }),
+    )
+    .await;
     assert_eq!(rl.0, StatusCode::OK, "{:?}", rl.1);
     assert_eq!(rl.1["navigationRevision"], "9007199254740994");
     // The neighbour that a lossy f64 round trip would collapse to is a different identity.
-    let lossy = send_json(&fx.app, "POST", &reload_uri, &fx.token, json!({ "navigationRevision": "9007199254740992" })).await;
+    let lossy = send_json(
+        &fx.app,
+        "POST",
+        &reload_uri,
+        &fx.token,
+        json!({ "navigationRevision": "9007199254740992" }),
+    )
+    .await;
     assert_eq!(lossy.0, StatusCode::CONFLICT);
-    assert!(lossy.1["error"].as_str().unwrap().contains("expected 9007199254740992, current 9007199254740994"));
+    assert!(lossy.1["error"]
+        .as_str()
+        .unwrap()
+        .contains("expected 9007199254740992, current 9007199254740994"));
 
     // u64::MAX parses losslessly (no 422) and is compared exactly.
-    reg.set_counters_for_test(&fx.session_id, u64::MAX, u64::MAX).await.unwrap();
-    let near = send_json(&fx.app, "POST", &reload_uri, &fx.token, json!({ "navigationRevision": "18446744073709551614" })).await;
+    reg.set_counters_for_test(&fx.session_id, u64::MAX, u64::MAX)
+        .await
+        .unwrap();
+    let near = send_json(
+        &fx.app,
+        "POST",
+        &reload_uri,
+        &fx.token,
+        json!({ "navigationRevision": "18446744073709551614" }),
+    )
+    .await;
     assert_eq!(near.0, StatusCode::CONFLICT);
-    assert!(near.1["error"].as_str().unwrap().contains("expected 18446744073709551614, current 18446744073709551615"));
+    assert!(near.1["error"]
+        .as_str()
+        .unwrap()
+        .contains("expected 18446744073709551614, current 18446744073709551615"));
     // At the exact current identity the counter is exhausted: never wraps or saturates in place.
-    let exhausted = send_json(&fx.app, "POST", &reload_uri, &fx.token, json!({ "navigationRevision": U64_MAX })).await;
+    let exhausted = send_json(
+        &fx.app,
+        "POST",
+        &reload_uri,
+        &fx.token,
+        json!({ "navigationRevision": U64_MAX }),
+    )
+    .await;
     assert_eq!(exhausted.0, StatusCode::CONFLICT);
-    assert!(exhausted.1["error"].as_str().unwrap().contains("exhausted"), "{:?}", exhausted.1);
+    assert!(
+        exhausted.1["error"].as_str().unwrap().contains("exhausted"),
+        "{:?}",
+        exhausted.1
+    );
     let vp_max = send_json(
         &fx.app,
         "PUT",
@@ -1150,9 +1305,16 @@ async fn test_rest_counters_round_trip_at_two_pow_53_plus_1_and_u64_max() {
     )
     .await;
     assert_eq!(vp_max.0, StatusCode::CONFLICT);
-    assert!(vp_max.1["error"].as_str().unwrap().contains("exhausted"), "{:?}", vp_max.1);
+    assert!(
+        vp_max.1["error"].as_str().unwrap().contains("exhausted"),
+        "{:?}",
+        vp_max.1
+    );
     // The session still reports the unchanged exact identity.
-    let got = reg.get_session(&fx.session_id, "counter-boundary-user").await.unwrap();
+    let got = reg
+        .get_session(&fx.session_id, "counter-boundary-user")
+        .await
+        .unwrap();
     assert_eq!(got.navigation_revision, U64_MAX);
     assert_eq!(got.viewport_epoch, U64_MAX);
 }
@@ -1185,7 +1347,14 @@ fn test_input_message_wire_counters_are_canonical_decimal_strings() {
     assert_eq!(echoed["inputSeq"], U64_MAX);
     assert_eq!(echoed["viewportEpoch"], U64_MAX);
 
-    for bad in [json!(1), json!("0"), json!("01"), json!("-1"), json!("18446744073709551616"), json!(null)] {
+    for bad in [
+        json!(1),
+        json!("0"),
+        json!("01"),
+        json!("-1"),
+        json!("18446744073709551616"),
+        json!(null),
+    ] {
         for (p, s, e) in [
             (bad.clone(), json!("1"), json!("1")),
             (json!("1"), bad.clone(), json!("1")),
@@ -1203,7 +1372,9 @@ fn test_input_message_wire_counters_are_canonical_decimal_strings() {
 /// oracle observing what the native page actually received.
 mod live {
     use super::*;
-    use chromiumoxide_cdp::cdp::browser_protocol::target::{AttachToTargetParams, CreateTargetParams};
+    use chromiumoxide_cdp::cdp::browser_protocol::target::{
+        AttachToTargetParams, CreateTargetParams,
+    };
     use dam_hopper_server::api::browser_host::get_or_register_producer;
     use dam_hopper_server::browser_host::cdp::CdpClient;
     use dam_hopper_server::browser_host::process::{
@@ -1226,7 +1397,11 @@ mod live {
         if let Ok(path) = find_browser_executable(None) {
             return Some(path);
         }
-        for candidate in &["/usr/bin/google-chrome", "/usr/bin/chromium", "/usr/bin/chromium-browser"] {
+        for candidate in &[
+            "/usr/bin/google-chrome",
+            "/usr/bin/chromium",
+            "/usr/bin/chromium-browser",
+        ] {
             let p = PathBuf::from(candidate);
             if p.is_file() {
                 return Some(p);
@@ -1262,25 +1437,45 @@ mod live {
         let mut config = BrowserLaunchConfig::new(tmp.path().join("input-live-data"));
         config.executable_path = Some(exec);
         config.headless = true;
-        let process = BrowserProcess::launch(config).await.expect("browser launch");
-        let client = CdpClient::connect(process.ws_endpoint()).await.expect("cdp connect");
+        let process = BrowserProcess::launch(config)
+            .await
+            .expect("browser launch");
+        let client = CdpClient::connect(process.ws_endpoint())
+            .await
+            .expect("cdp connect");
         let target_id: String = client
-            .send_typed(CreateTargetParams::builder().url("about:blank").build().unwrap(), None)
+            .send_typed(
+                CreateTargetParams::builder()
+                    .url("about:blank")
+                    .build()
+                    .unwrap(),
+                None,
+            )
             .await
             .expect("Target.createTarget")
             .target_id
             .into();
 
         let state = create_test_state(tmp.path().to_path_buf(), true);
-        state.config.write().await.server.browser.budgets.max_viewers = 16;
+        state
+            .config
+            .write()
+            .await
+            .server
+            .browser
+            .budgets
+            .max_viewers = 16;
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
         state.record_bound_listener(addr).expect("record listener");
         let router = dam_hopper_server::api::build_router(state);
         tokio::spawn(async move {
-            axum::serve(listener, router.into_make_service_with_connect_info::<SocketAddr>())
-                .await
-                .unwrap();
+            axum::serve(
+                listener,
+                router.into_make_service_with_connect_info::<SocketAddr>(),
+            )
+            .await
+            .unwrap();
         });
 
         let incarnation = uuid::Uuid::new_v4().to_string();
@@ -1293,7 +1488,11 @@ mod live {
                 &CreateSessionRequest {
                     creation_key: uuid::Uuid::new_v4().to_string(),
                     url: "about:blank".to_string(),
-                    viewport: ViewportRequest { width: 1280, height: 900, dpr: 1.0 },
+                    viewport: ViewportRequest {
+                        width: 1280,
+                        height: 900,
+                        dpr: 1.0,
+                    },
                 },
                 &[],
             )
@@ -1317,14 +1516,25 @@ mod live {
             client.clone(),
             target_id.clone(),
             TargetGeometry {
-                css_width: 1280.0, css_height: 900.0, offset_top: 0.0, scroll_x: 0.0, scroll_y: 0.0,
-                page_scale: 1.0, visual_offset_x: 0.0, visual_offset_y: 0.0, dpr: 1.0,
+                css_width: 1280.0,
+                css_height: 900.0,
+                offset_top: 0.0,
+                scroll_x: 0.0,
+                scroll_y: 0.0,
+                page_scale: 1.0,
+                visual_offset_x: 0.0,
+                visual_offset_y: 0.0,
+                dpr: 1.0,
             },
         ));
         let page_sid = producer.ensure_page_session().await.expect("page session");
         get_or_register_producer(&session_id, producer.clone()).await;
         client
-            .send_command("Emulation.setFocusEmulationEnabled", Some(json!({"enabled": true})), Some(&page_sid))
+            .send_command(
+                "Emulation.setFocusEmulationEnabled",
+                Some(json!({"enabled": true})),
+                Some(&page_sid),
+            )
             .await
             .expect("focus emulation");
         client
@@ -1362,25 +1572,64 @@ mod live {
             let url = format!("http://{}{path}", self.addr);
             let req = match method {
                 "DELETE" => self.http.delete(url),
-                _ => self.http.post(url).header("content-type", "application/json").body(body.to_string()),
+                _ => self
+                    .http
+                    .post(url)
+                    .header("content-type", "application/json")
+                    .body(body.to_string()),
             };
             let resp = req.send().await.expect("rest request");
             let status = resp.status().as_u16();
             let bytes = resp.bytes().await.unwrap();
-            (status, serde_json::from_slice(&bytes).unwrap_or(Value::Null))
+            (
+                status,
+                serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+            )
         }
 
         pub async fn acquire(&self, viewer: &str) -> String {
             let path = format!("/api/browser/sessions/{}/control/acquire", self.session_id);
-            let (status, body) =
-                self.rest("POST", &path, json!({ "viewerId": viewer, "holderKind": "human" })).await;
+            let (status, body) = self
+                .rest(
+                    "POST",
+                    &path,
+                    json!({ "viewerId": viewer, "holderKind": "human" }),
+                )
+                .await;
             assert_eq!(status, 200, "{body}");
             body["leaseToken"].as_str().unwrap().to_string()
         }
 
+        /// Acquires a control lease after a WebSocket disconnect, retrying past transient
+        /// `503 inputUnavailable` responses until background disconnect cleanup finishes.
+        pub async fn acquire_after_cleanup(&self, viewer: &str) -> String {
+            let path = format!("/api/browser/sessions/{}/control/acquire", self.session_id);
+            let deadline = tokio::time::Instant::now() + Duration::from_secs(2);
+            loop {
+                let (status, body) = self
+                    .rest(
+                        "POST",
+                        &path,
+                        json!({ "viewerId": viewer, "holderKind": "human" }),
+                    )
+                    .await;
+                if status == 200 {
+                    return body["leaseToken"].as_str().unwrap().to_string();
+                }
+                assert!(
+                    status == 503
+                        && body["kind"] == "inputUnavailable"
+                        && tokio::time::Instant::now() < deadline,
+                    "unexpected control acquire response ({status}): {body}"
+                );
+                sleep(Duration::from_millis(10)).await;
+            }
+        }
+
         pub async fn release(&self, token: &str) -> (u16, Value) {
             let path = format!("/api/browser/sessions/{}/control/release", self.session_id);
-            self.rest("POST", &path, json!({ "leaseToken": token })).await
+            self.rest("POST", &path, json!({ "leaseToken": token }))
+                .await
         }
 
         pub async fn ticket(&self, purpose: &str, viewer: &str, sub: &str) -> (u16, Value) {
@@ -1404,20 +1653,28 @@ mod live {
             let (status, body) = self.ticket(kind, viewer, sub).await;
             assert_eq!(status, 200, "ticket issue: {body}");
             let ticket = body["ticket"].as_str().unwrap().to_string();
-            let mut req = format!("ws://{}/api/browser/{kind}", self.addr).into_client_request().unwrap();
+            let mut req = format!("ws://{}/api/browser/{kind}", self.addr)
+                .into_client_request()
+                .unwrap();
             req.headers_mut().insert(
                 "Sec-WebSocket-Protocol",
-                format!("damhopper.browser.{kind}.v1, damhopper.ticket.{ticket}").parse().unwrap(),
+                format!("damhopper.browser.{kind}.v1, damhopper.ticket.{ticket}")
+                    .parse()
+                    .unwrap(),
             );
             match tokio_tungstenite::connect_async(req).await {
                 Ok((ws, _)) => Ok(ws),
-                Err(tokio_tungstenite::tungstenite::Error::Http(resp)) => Err(resp.status().as_u16()),
+                Err(tokio_tungstenite::tungstenite::Error::Http(resp)) => {
+                    Err(resp.status().as_u16())
+                }
                 Err(other) => panic!("ws connect failed: {other}"),
             }
         }
 
         pub async fn connect(&self, kind: &str, viewer: &str, sub: &str) -> Ws {
-            self.try_connect(kind, viewer, sub).await.expect("ws upgrade")
+            self.try_connect(kind, viewer, sub)
+                .await
+                .expect("ws upgrade")
         }
 
         /// Media then control for one viewer subscription; the control socket's first status
@@ -1474,7 +1731,10 @@ mod live {
 
     pub async fn next_text(ws: &mut Ws) -> String {
         loop {
-            match timeout(Duration::from_secs(5), ws.next()).await.expect("ws message") {
+            match timeout(Duration::from_secs(5), ws.next())
+                .await
+                .expect("ws message")
+            {
                 Some(Ok(Message::Text(text))) => return text.to_string(),
                 Some(Ok(_)) => continue,
                 other => panic!("control socket ended: {other:?}"),
@@ -1509,14 +1769,21 @@ mod live {
     #[tokio::test]
     async fn real_rest_release_emits_native_keyup_and_mouseup() {
         let _serial = SERIAL_TEST_LOCK.lock().await;
-        let Some(live) = start(None).await else { return };
+        let Some(live) = start(None).await else {
+            return;
+        };
         let token = live.acquire("viewer-1").await;
         let (_media, mut control) = live.pair("viewer-1", "sub-rest").await;
         hold_key_and_button(&live, &mut control, &token, "sub-rest").await;
 
         let (status, body) = live.release(&token).await;
-        assert_eq!((status, &body["status"]), (200, &json!("released")), "{body}");
-        live.wait_dom("native keyup+mouseup after REST release", released).await;
+        assert_eq!(
+            (status, &body["status"]),
+            (200, &json!("released")),
+            "{body}"
+        );
+        live.wait_dom("native keyup+mouseup after REST release", released)
+            .await;
         live.finish().await;
     }
 
@@ -1527,7 +1794,9 @@ mod live {
         };
 
         let _serial = SERIAL_TEST_LOCK.lock().await;
-        let Some(live) = start(None).await else { return };
+        let Some(live) = start(None).await else {
+            return;
+        };
         let token = live.acquire("viewer-1").await;
         let manager = get_or_create_input_manager(&live.session_id).await;
         manager.set_expected_viewport_epoch(1).await;
@@ -1546,129 +1815,224 @@ mod live {
         // Prove that this production handler and the DOM oracle can deliver native input.
         assert!(live.producer.input_geometry_trusted());
         let baseline = text(1, pointer_down());
-        assert!(matches!(handle_control_text(&ctx, &baseline).await, ControlInputOutcome::Continue));
-        live.wait_dom("baseline native mousedown", |events| events.iter().any(|e| e == "mousedown:0")).await;
-        let baseline_up = text(2, json!({
-            "kind": "pointerUp", "button": "left", "u": 0.5, "v": 0.5, "modifiers": 0
-        }));
-        assert!(matches!(handle_control_text(&ctx, &baseline_up).await, ControlInputOutcome::Continue));
-        live.wait_dom("baseline native mouseup", |events| events.iter().any(|e| e == "mouseup:0")).await;
+        assert!(matches!(
+            handle_control_text(&ctx, &baseline).await,
+            ControlInputOutcome::Continue
+        ));
+        live.wait_dom("baseline native mousedown", |events| {
+            events.iter().any(|e| e == "mousedown:0")
+        })
+        .await;
+        let baseline_up = text(
+            2,
+            json!({
+                "kind": "pointerUp", "button": "left", "u": 0.5, "v": 0.5, "modifiers": 0
+            }),
+        );
+        assert!(matches!(
+            handle_control_text(&ctx, &baseline_up).await,
+            ControlInputOutcome::Continue
+        ));
+        live.wait_dom("baseline native mouseup", |events| {
+            events.iter().any(|e| e == "mouseup:0")
+        })
+        .await;
 
         // Hold the dispatch gate, queue the real geometry fence first, then drive the input
         // handler until it also waits on the gate. Polling these futures directly keeps their
         // ordering deterministic; unconstrained polling avoids Tokio's cooperative yield.
         let gate = manager.begin_dispatch(&token).await.expect("lease live");
-        let registry_guard = dam_hopper_server::api::browser_host::global_input_managers().write().await;
+        let registry_guard = dam_hopper_server::api::browser_host::global_input_managers()
+            .write()
+            .await;
         drop(registry_guard);
-        let mut fence = Box::pin(tokio::task::unconstrained(live.producer.begin_external_geometry_fence()));
+        let mut fence = Box::pin(tokio::task::unconstrained(
+            live.producer.begin_external_geometry_fence(),
+        ));
         assert!(futures_util::poll!(fence.as_mut()).is_pending());
 
         let stale = text(3, pointer_down());
-        let mut dispatch = Box::pin(tokio::task::unconstrained(handle_control_text(&ctx, &stale)));
+        let mut dispatch = Box::pin(tokio::task::unconstrained(handle_control_text(
+            &ctx, &stale,
+        )));
         assert!(futures_util::poll!(dispatch.as_mut()).is_pending());
 
         // A duplicate proves sequence 3 passed admission; an empty queue proves the handler
         // already popped it and is waiting for dispatch, not merely waiting for admission.
         let admitted: InputMessage = serde_json::from_str(&stale).unwrap();
-        assert_eq!(manager.enqueue_input_for_viewer("viewer-1", admitted).await.unwrap(), None);
+        assert_eq!(
+            manager
+                .enqueue_input_for_viewer("viewer-1", admitted)
+                .await
+                .unwrap(),
+            None
+        );
         assert!(manager.pop_next_input().await.is_none());
 
         drop(gate);
-        timeout(Duration::from_secs(5), fence.as_mut()).await.expect("geometry fence");
+        timeout(Duration::from_secs(5), fence.as_mut())
+            .await
+            .expect("geometry fence");
         assert!(!live.producer.input_geometry_trusted());
         live.producer.commit_external_geometry_fence(2, None).await;
         assert_eq!(live.producer.viewport_epoch(), 2);
         assert!(matches!(
-            timeout(Duration::from_secs(5), dispatch.as_mut()).await.expect("input dispatch"),
+            timeout(Duration::from_secs(5), dispatch.as_mut())
+                .await
+                .expect("input dispatch"),
             ControlInputOutcome::Continue
         ));
         drop(dispatch);
         drop(fence);
         let events = live.dom_events().await;
-        assert_eq!(events.iter().filter(|e| *e == "mousedown:0").count(), 1, "stale pointer reached Chromium: {events:?}");
+        assert_eq!(
+            events.iter().filter(|e| *e == "mousedown:0").count(),
+            1,
+            "stale pointer reached Chromium: {events:?}"
+        );
         live.finish().await;
     }
 
     #[tokio::test]
     async fn real_pointer_cancel_releases_the_native_button() {
         let _serial = SERIAL_TEST_LOCK.lock().await;
-        let Some(live) = start(None).await else { return };
+        let Some(live) = start(None).await else {
+            return;
+        };
         let token = live.acquire("viewer-1").await;
         let (_media, mut control) = live.pair("viewer-1", "sub-cancel").await;
         hold_key_and_button(&live, &mut control, &token, "sub-cancel").await;
 
-        send(&mut control, live.input(&token, "sub-cancel", 3, json!({ "kind": "pointerCancel" }))).await;
-        live.wait_dom("native mouseup after pointerCancel", |e| e.iter().any(|x| x == "mouseup:0")).await;
+        send(
+            &mut control,
+            live.input(&token, "sub-cancel", 3, json!({ "kind": "pointerCancel" })),
+        )
+        .await;
+        live.wait_dom("native mouseup after pointerCancel", |e| {
+            e.iter().any(|x| x == "mouseup:0")
+        })
+        .await;
         live.finish().await;
     }
 
     #[tokio::test]
     async fn real_sequence_gap_releases_native_key_and_button() {
         let _serial = SERIAL_TEST_LOCK.lock().await;
-        let Some(live) = start(None).await else { return };
+        let Some(live) = start(None).await else {
+            return;
+        };
         let token = live.acquire("viewer-1").await;
         let (_media, mut control) = live.pair("viewer-1", "sub-gap").await;
         hold_key_and_button(&live, &mut control, &token, "sub-gap").await;
 
-        send(&mut control, live.input(&token, "sub-gap", 9, json!({ "kind": "pointerMove", "u": 0.1, "v": 0.1, "modifiers": 0 }))).await;
-        live.wait_dom("native keyup+mouseup after sequence gap", released).await;
+        send(
+            &mut control,
+            live.input(
+                &token,
+                "sub-gap",
+                9,
+                json!({ "kind": "pointerMove", "u": 0.1, "v": 0.1, "modifiers": 0 }),
+            ),
+        )
+        .await;
+        live.wait_dom("native keyup+mouseup after sequence gap", released)
+            .await;
         live.finish().await;
     }
 
     #[tokio::test]
     async fn real_control_disconnect_releases_native_key_and_button() {
         let _serial = SERIAL_TEST_LOCK.lock().await;
-        let Some(live) = start(None).await else { return };
+        let Some(live) = start(None).await else {
+            return;
+        };
         let token = live.acquire("viewer-1").await;
         let (_media, mut control) = live.pair("viewer-1", "sub-disc").await;
         hold_key_and_button(&live, &mut control, &token, "sub-disc").await;
 
         drop(control);
-        live.wait_dom("native keyup+mouseup after control disconnect", released).await;
+        live.wait_dom("native keyup+mouseup after control disconnect", released)
+            .await;
         live.finish().await;
     }
 
     #[tokio::test]
     async fn disconnect_releases_both_physical_modifier_sides_independently() {
         let _serial = SERIAL_TEST_LOCK.lock().await;
-        let Some(live) = start(None).await else { return };
+        let Some(live) = start(None).await else {
+            return;
+        };
         let token = live.acquire("viewer-1").await;
         let (_media, mut control) = live.pair("viewer-1", "sub-modifiers").await;
-        for (seq, kind, code) in [(1, "keyDown", "ShiftLeft"), (2, "keyDown", "ShiftRight"), (3, "keyUp", "ShiftLeft")] {
-            send(&mut control, live.input(&token, "sub-modifiers", seq, json!({
-                "kind": kind, "key": "Shift", "code": code, "modifiers": 8
-            }))).await;
+        for (seq, kind, code) in [
+            (1, "keyDown", "ShiftLeft"),
+            (2, "keyDown", "ShiftRight"),
+            (3, "keyUp", "ShiftLeft"),
+        ] {
+            send(
+                &mut control,
+                live.input(
+                    &token,
+                    "sub-modifiers",
+                    seq,
+                    json!({
+                        "kind": kind, "key": "Shift", "code": code, "modifiers": 8
+                    }),
+                ),
+            )
+            .await;
         }
         live.wait_dom("both Shift downs and left up", |events| {
             events.iter().any(|e| e == "keydown:ShiftLeft:Shift")
                 && events.iter().any(|e| e == "keydown:ShiftRight:Shift")
                 && events.iter().any(|e| e == "keyup:ShiftLeft:Shift")
-        }).await;
+        })
+        .await;
         drop(control);
         live.wait_dom("right Shift released on disconnect", |events| {
             events.iter().any(|e| e == "keyup:ShiftRight:Shift")
-        }).await;
+        })
+        .await;
         live.finish().await;
     }
     #[tokio::test]
     async fn control_disconnect_is_observed_while_native_dispatch_is_blocked() {
         let _serial = SERIAL_TEST_LOCK.lock().await;
-        let Some(live) = start(None).await else { return };
+        let Some(live) = start(None).await else {
+            return;
+        };
         let token = live.acquire("viewer-1").await;
         let (_media, mut control) = live.pair("viewer-1", "sub-blocked").await;
-        let manager = dam_hopper_server::api::browser_host::get_or_create_input_manager(&live.session_id).await;
+        let manager =
+            dam_hopper_server::api::browser_host::get_or_create_input_manager(&live.session_id)
+                .await;
         let gate = manager.begin_dispatch(&token).await.unwrap();
-        send(&mut control, live.input(&token, "sub-blocked", 1, key_down())).await;
-        send(&mut control, live.input(&token, "sub-blocked", 2, json!({
-            "kind": "keyUp", "key": "a", "code": "KeyA", "modifiers": 0
-        }))).await;
+        send(
+            &mut control,
+            live.input(&token, "sub-blocked", 1, key_down()),
+        )
+        .await;
+        send(
+            &mut control,
+            live.input(
+                &token,
+                "sub-blocked",
+                2,
+                json!({
+                    "kind": "keyUp", "key": "a", "code": "KeyA", "modifiers": 0
+                }),
+            ),
+        )
+        .await;
         control.close(None).await.unwrap();
         drop(control);
         timeout(Duration::from_secs(3), async {
             while manager.validate_lease(&token).await.is_ok() {
                 tokio::task::yield_now().await;
             }
-        }).await.expect("disconnect must fence the lease before the native gate opens");
+        })
+        .await
+        .expect("disconnect must fence the lease before the native gate opens");
         drop(gate);
         timeout(Duration::from_secs(3), async {
             loop {
@@ -1678,24 +2042,43 @@ mod live {
                     Err(error) => panic!("unexpected successor error: {error:?}"),
                 }
             }
-        }).await.unwrap();
-        assert!(!live.dom_events().await.iter().any(|event| event == "keydown:KeyA:a"));
+        })
+        .await
+        .unwrap();
+        assert!(!live
+            .dom_events()
+            .await
+            .iter()
+            .any(|event| event == "keydown:KeyA:a"));
         live.finish().await;
     }
 
     #[tokio::test]
     async fn socket_overflow_while_gate_held_fences_promptly() {
         let _serial = SERIAL_TEST_LOCK.lock().await;
-        let Some(live) = start(None).await else { return };
+        let Some(live) = start(None).await else {
+            return;
+        };
         let token = live.acquire("viewer-1").await;
         let (_media, mut control) = live.pair("viewer-1", "sub-overflow").await;
-        let manager = dam_hopper_server::api::browser_host::get_or_create_input_manager(&live.session_id).await;
+        let manager =
+            dam_hopper_server::api::browser_host::get_or_create_input_manager(&live.session_id)
+                .await;
         let gate = manager.begin_dispatch(&token).await.unwrap();
         let big_text = "x".repeat(dam_hopper_server::browser_host::input::MAX_INSERT_TEXT_BYTES);
         for seq in 1..=66u64 {
-            if control.send(live.input(&token, "sub-overflow", seq, json!({
-                "kind": "insertText", "text": big_text
-            }))).await.is_err() {
+            if control
+                .send(live.input(
+                    &token,
+                    "sub-overflow",
+                    seq,
+                    json!({
+                        "kind": "insertText", "text": big_text
+                    }),
+                ))
+                .await
+                .is_err()
+            {
                 break;
             }
         }
@@ -1710,19 +2093,33 @@ mod live {
     async fn invalid_pointer_after_native_down_releases_original_button() {
         let _serial = SERIAL_TEST_LOCK.lock().await;
         for kind in ["pointerMove", "pointerUp"] {
-            let Some(live) = start(None).await else { return };
+            let Some(live) = start(None).await else {
+                return;
+            };
             let token = live.acquire("viewer-1").await;
             let (_media, mut control) = live.pair("viewer-1", "sub-invalid").await;
-            send(&mut control, live.input(&token, "sub-invalid", 1, pointer_down())).await;
-            live.wait_dom("native mousedown", |events| events.iter().any(|e| e == "mousedown:0")).await;
+            send(
+                &mut control,
+                live.input(&token, "sub-invalid", 1, pointer_down()),
+            )
+            .await;
+            live.wait_dom("native mousedown", |events| {
+                events.iter().any(|e| e == "mousedown:0")
+            })
+            .await;
             let invalid = if kind == "pointerUp" {
                 json!({"kind": kind, "button": "left", "u": 2.0, "v": 0.5, "modifiers": 0})
             } else {
                 json!({"kind": kind, "u": 2.0, "v": 0.5, "modifiers": 0})
             };
             send(&mut control, live.input(&token, "sub-invalid", 2, invalid)).await;
-            live.wait_dom("native mouseup after invalid pointer", |events| events.iter().any(|e| e == "mouseup:0")).await;
-            let manager = dam_hopper_server::api::browser_host::get_or_create_input_manager(&live.session_id).await;
+            live.wait_dom("native mouseup after invalid pointer", |events| {
+                events.iter().any(|e| e == "mouseup:0")
+            })
+            .await;
+            let manager =
+                dam_hopper_server::api::browser_host::get_or_create_input_manager(&live.session_id)
+                    .await;
             assert!(manager.validate_lease(&token).await.is_err());
             live.finish().await;
         }
@@ -1731,66 +2128,104 @@ mod live {
     #[tokio::test]
     async fn real_session_delete_releases_native_key_and_button() {
         let _serial = SERIAL_TEST_LOCK.lock().await;
-        let Some(live) = start(None).await else { return };
+        let Some(live) = start(None).await else {
+            return;
+        };
         let token = live.acquire("viewer-1").await;
         let (_media, mut control) = live.pair("viewer-1", "sub-del").await;
         hold_key_and_button(&live, &mut control, &token, "sub-del").await;
 
         let path = format!("/api/browser/sessions/{}", live.session_id);
         let _ = live.rest("DELETE", &path, Value::Null).await;
-        live.wait_dom("native keyup+mouseup after session delete", released).await;
+        live.wait_dom("native keyup+mouseup after session delete", released)
+            .await;
         live.finish().await;
     }
 
     #[tokio::test]
     async fn real_lease_expiry_releases_without_further_traffic() {
         let _serial = SERIAL_TEST_LOCK.lock().await;
-        let Some(live) = start(Some(Duration::from_millis(1500))).await else { return };
+        let Some(live) = start(Some(Duration::from_millis(1500))).await else {
+            return;
+        };
         let token = live.acquire("viewer-1").await;
         let (_media, mut control) = live.pair("viewer-1", "sub-exp").await;
         hold_key_and_button(&live, &mut control, &token, "sub-exp").await;
 
         // No further message, renewal or REST call: only the lease's own timer can release.
-        live.wait_dom("native keyup+mouseup after active lease expiry", released).await;
+        live.wait_dom("native keyup+mouseup after active lease expiry", released)
+            .await;
         live.finish().await;
     }
 
     #[tokio::test]
     async fn real_foreign_viewer_cannot_use_another_viewers_lease() {
         let _serial = SERIAL_TEST_LOCK.lock().await;
-        let Some(live) = start(None).await else { return };
+        let Some(live) = start(None).await else {
+            return;
+        };
         let token_a = live.acquire("viewer-a").await;
         let (_media_a, mut control_a) = live.pair("viewer-a", "sub-a").await;
         let (_media_b, mut control_b) = live.pair("viewer-b", "sub-b").await;
 
         // Viewer B's authenticated socket presents viewer A's (valid) lease token.
-        send(&mut control_b, live.input(&token_a, "sub-b", 1, json!({ "kind": "keyDown", "key": "x", "code": "KeyX", "modifiers": 0 }))).await;
+        send(
+            &mut control_b,
+            live.input(
+                &token_a,
+                "sub-b",
+                1,
+                json!({ "kind": "keyDown", "key": "x", "code": "KeyX", "modifiers": 0 }),
+            ),
+        )
+        .await;
         // Viewer A's own socket is still served, and arrives strictly after B's rejected message.
         send(&mut control_a, live.input(&token_a, "sub-a", 1, key_down())).await;
-        let events = live.wait_dom("viewer A's own keydown", |e| e.iter().any(|x| x == "keydown:KeyA:a")).await;
-        assert!(!events.iter().any(|e| e.contains("KeyX")), "foreign viewer reached native input: {events:?}");
+        let events = live
+            .wait_dom("viewer A's own keydown", |e| {
+                e.iter().any(|x| x == "keydown:KeyA:a")
+            })
+            .await;
+        assert!(
+            !events.iter().any(|e| e.contains("KeyX")),
+            "foreign viewer reached native input: {events:?}"
+        );
         live.finish().await;
     }
 
     #[tokio::test]
     async fn real_unpaired_control_never_dispatches_native_input_until_media_joins() {
         let _serial = SERIAL_TEST_LOCK.lock().await;
-        let Some(live) = start(None).await else { return };
+        let Some(live) = start(None).await else {
+            return;
+        };
         let token = live.acquire("viewer-1").await;
         let mut control = live.connect("control", "viewer-1", "sub-solo").await;
         let first = next_text(&mut control).await;
-        assert!(first.contains("\"inputAvailable\":false"), "unpaired control must not advertise input: {first}");
+        assert!(
+            first.contains("\"inputAvailable\":false"),
+            "unpaired control must not advertise input: {first}"
+        );
 
         send(&mut control, live.input(&token, "sub-solo", 1, key_down())).await;
         sleep(Duration::from_millis(600)).await;
-        assert!(live.dom_events().await.is_empty(), "unpaired control reached native input");
+        assert!(
+            live.dom_events().await.is_empty(),
+            "unpaired control reached native input"
+        );
 
         // Media joins the pair: the same control socket is now served and told so.
         let _media = live.connect("media", "viewer-1", "sub-solo").await;
         let update = next_text(&mut control).await;
-        assert!(update.contains("\"inputAvailable\":true"), "paired control must advertise input: {update}");
+        assert!(
+            update.contains("\"inputAvailable\":true"),
+            "paired control must advertise input: {update}"
+        );
         send(&mut control, live.input(&token, "sub-solo", 1, key_down())).await;
-        live.wait_dom("keydown once paired", |e| e.iter().any(|x| x == "keydown:KeyA:a")).await;
+        live.wait_dom("keydown once paired", |e| {
+            e.iter().any(|x| x == "keydown:KeyA:a")
+        })
+        .await;
         live.finish().await;
     }
 
@@ -1801,7 +2236,9 @@ mod live {
         use dam_hopper_server::browser_host::input_native_release::NativeInputTarget;
 
         let _serial = SERIAL_TEST_LOCK.lock().await;
-        let Some(live) = start(None).await else { return };
+        let Some(live) = start(None).await else {
+            return;
+        };
         let manager = get_or_create_input_manager(&live.session_id).await;
         let target = NativeInputTarget {
             client: live.client.clone(),
@@ -1821,13 +2258,28 @@ mod live {
                 event,
             };
             let down = [
-                InputEvent::KeyDown { key: "a".into(), code: "KeyA".into(), modifiers: 0 },
-                InputEvent::PointerDown { button: MouseButton::Left, u: 0.5, v: 0.5, modifiers: 0 },
+                InputEvent::KeyDown {
+                    key: "a".into(),
+                    code: "KeyA".into(),
+                    modifiers: 0,
+                },
+                InputEvent::PointerDown {
+                    button: MouseButton::Left,
+                    u: 0.5,
+                    v: 0.5,
+                    modifiers: 0,
+                },
             ];
             for (index, event) in down.into_iter().enumerate() {
-                manager.enqueue_input(msg(index as u64 + 1, event.clone())).await.unwrap();
+                manager
+                    .enqueue_input(msg(index as u64 + 1, event.clone()))
+                    .await
+                    .unwrap();
                 let gate = manager.begin_dispatch(&token).await.expect("lease live");
-                manager.prepare_native_input(&gate, target.clone(), &event).await.unwrap();
+                manager
+                    .prepare_native_input(&gate, target.clone(), &event)
+                    .await
+                    .unwrap();
                 target.dispatch(&event).await.expect("native press");
                 manager.confirm_native_input(&gate, &event).await;
                 drop(gate);
@@ -1838,7 +2290,10 @@ mod live {
                 // Nothing pops the queue, so reliable records fill until overflow ends the lease.
                 let mut overflowed = false;
                 for seq in 3..(3 + MAX_RELIABLE_RECORDS as u64 + 8) {
-                    match manager.enqueue_input(msg(seq, InputEvent::InsertText { text: "x".into() })).await {
+                    match manager
+                        .enqueue_input(msg(seq, InputEvent::InsertText { text: "x".into() }))
+                        .await
+                    {
                         Err(InputError::QueueOverflow) => {
                             overflowed = true;
                             break;
@@ -1850,9 +2305,13 @@ mod live {
                 }
                 assert!(overflowed, "queue never overflowed");
             } else {
-                manager.revoke_lease().await.expect("revoke releases natively");
+                manager
+                    .revoke_lease()
+                    .await
+                    .expect("revoke releases natively");
             }
-            live.wait_dom(&format!("native keyup+mouseup after {scenario}"), released).await;
+            live.wait_dom(&format!("native keyup+mouseup after {scenario}"), released)
+                .await;
             live.client
                 .send_command(
                     "Runtime.evaluate",
@@ -1868,7 +2327,9 @@ mod live {
     #[tokio::test]
     async fn real_chromium_selected_text_reads_page_selection_and_excludes_password_input() {
         let _serial = SERIAL_TEST_LOCK.lock().await;
-        let Some(live) = start(None).await else { return };
+        let Some(live) = start(None).await else {
+            return;
+        };
         let token = live.acquire("viewer-1").await;
 
         // Populate page with regular text, textarea, text input, and password input.
@@ -1891,7 +2352,10 @@ mod live {
             .unwrap();
 
         let get_selected = |lease: &str| {
-            let url = format!("http://{}/api/browser/sessions/{}/selected-text", live.addr, live.session_id);
+            let url = format!(
+                "http://{}/api/browser/sessions/{}/selected-text",
+                live.addr, live.session_id
+            );
             let client = reqwest::Client::new();
             let lease = lease.to_string();
             async move {
@@ -1988,7 +2452,10 @@ mod live {
             .unwrap();
         let (st4, b4) = get_selected(&token).await;
         assert_eq!(st4, 200);
-        assert_eq!(b4["text"], "", "password input selection must never be returned");
+        assert_eq!(
+            b4["text"], "",
+            "password input selection must never be returned"
+        );
 
         // 5. Clear selection -> returns "".
         live.client
@@ -2012,9 +2479,12 @@ mod live {
     }
 
     #[tokio::test]
-    async fn real_chromium_selected_text_bounds_large_and_surrogate_pair_selections_without_cdp_loss() {
+    async fn real_chromium_selected_text_bounds_large_and_surrogate_pair_selections_without_cdp_loss(
+    ) {
         let _serial = SERIAL_TEST_LOCK.lock().await;
-        let Some(live) = start(None).await else { return };
+        let Some(live) = start(None).await else {
+            return;
+        };
         let token = live.acquire("viewer-1").await;
 
         let get_selected = |lease: &str| {
@@ -2065,7 +2535,10 @@ mod live {
         let big_text = body_big["text"].as_str().unwrap();
         assert!(big_text.len() <= 65_536);
         assert_eq!(big_text.len(), 65_536);
-        assert!(!live.client.is_closed(), "CDP transport must stay healthy after >5 MiB selection");
+        assert!(
+            !live.client.is_closed(),
+            "CDP transport must stay healthy after >5 MiB selection"
+        );
 
         // 2. Also verify >5 MiB <textarea> selection is bounded in JS before CDP serialization.
         live.client
@@ -2146,7 +2619,9 @@ mod live {
     #[tokio::test]
     async fn real_chromium_bounded_multichunk_paste_and_trailing_typing_arrive_intact() {
         let _serial = SERIAL_TEST_LOCK.lock().await;
-        let Some(live) = start(None).await else { return };
+        let Some(live) = start(None).await else {
+            return;
+        };
         let token = live.acquire("viewer-1").await;
         let (_media, mut control) = live.pair("viewer-1", "sub-paste").await;
 
@@ -2176,13 +2651,27 @@ mod live {
                 end -= 1;
             }
             let chunk = &full_paste[start..end];
-            let msg = live.input(&token, "sub-paste", seq, json!({ "kind": "insertText", "text": chunk }));
+            let msg = live.input(
+                &token,
+                "sub-paste",
+                seq,
+                json!({ "kind": "insertText", "text": chunk }),
+            );
             assert!(msg.len() <= 16 * 1024);
             send(&mut control, msg).await;
             seq += 1;
             start = end;
         }
-        send(&mut control, live.input(&token, "sub-paste", seq, json!({ "kind": "insertText", "text": "tail" }))).await;
+        send(
+            &mut control,
+            live.input(
+                &token,
+                "sub-paste",
+                seq,
+                json!({ "kind": "insertText", "text": "tail" }),
+            ),
+        )
+        .await;
 
         let expected = format!("{full_paste}tail");
         let mut observed = String::new();
@@ -2196,7 +2685,10 @@ mod live {
                 )
                 .await
                 .unwrap();
-            observed = val["result"]["value"].as_str().unwrap_or_default().to_string();
+            observed = val["result"]["value"]
+                .as_str()
+                .unwrap_or_default()
+                .to_string();
             if observed == expected {
                 break;
             }
@@ -2210,7 +2702,9 @@ mod live {
     #[tokio::test]
     async fn real_chromium_escape_heavy_paste_oversize_rejection_and_mid_paste_disconnect() {
         let _serial = SERIAL_TEST_LOCK.lock().await;
-        let Some(live) = start(None).await else { return };
+        let Some(live) = start(None).await else {
+            return;
+        };
         let oracle_client = CdpClient::connect(live.process.ws_endpoint())
             .await
             .expect("oracle CDP connection");
@@ -2231,7 +2725,9 @@ mod live {
             .send_command("Runtime.enable", None, Some(&oracle_page_sid))
             .await
             .expect("enable independent DOM oracle");
-        let mgr = dam_hopper_server::api::browser_host::get_or_create_input_manager(&live.session_id).await;
+        let mgr =
+            dam_hopper_server::api::browser_host::get_or_create_input_manager(&live.session_id)
+                .await;
         let token = live.acquire("viewer-1").await;
         let (mut media, mut control) = live.pair("viewer-1", "sub-esc").await;
 
@@ -2260,17 +2756,34 @@ mod live {
                 )
                 .await
                 .unwrap();
-            val["result"]["value"].as_str().unwrap_or_default().to_string()
+            val["result"]["value"]
+                .as_str()
+                .unwrap_or_default()
+                .to_string()
         };
 
         // 1. Oversize single insertText (> 4096 raw bytes) and >16KiB frame are rejected with zero prefix inserted.
         let oversize = "X".repeat(4097);
-        send(&mut control, live.input(&token, "sub-esc", 1, json!({ "kind": "insertText", "text": oversize }))).await;
+        send(
+            &mut control,
+            live.input(
+                &token,
+                "sub-esc",
+                1,
+                json!({ "kind": "insertText", "text": oversize }),
+            ),
+        )
+        .await;
         sleep(Duration::from_millis(80)).await;
         assert_eq!(read_dom().await, "");
         let over_frame = "Y".repeat(16 * 1024 + 1);
         let _ = control
-            .send(live.input(&token, "sub-esc", 1, json!({ "kind": "insertText", "text": over_frame })))
+            .send(live.input(
+                &token,
+                "sub-esc",
+                1,
+                json!({ "kind": "insertText", "text": over_frame }),
+            ))
             .await;
         sleep(Duration::from_millis(80)).await;
         assert_eq!(read_dom().await, "");
@@ -2287,7 +2800,7 @@ mod live {
         .unwrap();
 
         // Reacquire after oversize/frame violation to get a fresh clean sequence 1.
-        let token3 = live.acquire("viewer-1").await;
+        let token3 = live.acquire_after_cleanup("viewer-1").await;
         let (mut media3, mut control3) = live.pair("viewer-1", "sub-esc-3").await;
         // 2. Escape-heavy text whose JSON expansion exceeds 16 KiB unsplit (3000 * \u0007 = 18000 JSON bytes)
         //    is re-split into <=16KiB JSON chunks + trailing typing and arrives intact on real Chromium.
@@ -2295,12 +2808,26 @@ mod live {
         let mut seq = 1u64;
         for chunk_bytes in esc_full.as_bytes().chunks(2500) {
             let chunk = std::str::from_utf8(chunk_bytes).unwrap();
-            let msg = live.input(&token3, "sub-esc-3", seq, json!({ "kind": "insertText", "text": chunk }));
+            let msg = live.input(
+                &token3,
+                "sub-esc-3",
+                seq,
+                json!({ "kind": "insertText", "text": chunk }),
+            );
             assert!(msg.len() <= 16 * 1024);
             send(&mut control3, msg).await;
             seq += 1;
         }
-        send(&mut control3, live.input(&token3, "sub-esc-3", seq, json!({ "kind": "insertText", "text": "end" }))).await;
+        send(
+            &mut control3,
+            live.input(
+                &token3,
+                "sub-esc-3",
+                seq,
+                json!({ "kind": "insertText", "text": "end" }),
+            ),
+        )
+        .await;
         let expected_esc = format!("{esc_full}end");
         let mut got = String::new();
         for _ in 0..100 {
@@ -2324,9 +2851,18 @@ mod live {
         })
         .await
         .unwrap();
-        let token4 = live.acquire("viewer-1").await;
+        let token4 = live.acquire_after_cleanup("viewer-1").await;
         let (mut media4, mut control4) = live.pair("viewer-1", "sub-esc-4").await;
-        send(&mut control4, live.input(&token4, "sub-esc-4", 1, json!({ "kind": "insertText", "text": "PARTIAL_" }))).await;
+        send(
+            &mut control4,
+            live.input(
+                &token4,
+                "sub-esc-4",
+                1,
+                json!({ "kind": "insertText", "text": "PARTIAL_" }),
+            ),
+        )
+        .await;
         let expected_partial = format!("{expected_esc}PARTIAL_");
         for _ in 0..100 {
             if read_dom().await == expected_partial {
@@ -2346,7 +2882,7 @@ mod live {
         })
         .await
         .unwrap();
-        let _token5 = live.acquire("viewer-1").await;
+        let _token5 = live.acquire_after_cleanup("viewer-1").await;
         let (_media5, _control5) = live.pair("viewer-1", "sub-esc-5").await;
         sleep(Duration::from_millis(80)).await;
         assert_eq!(read_dom().await, expected_partial);
@@ -2356,7 +2892,9 @@ mod live {
     #[tokio::test]
     async fn real_chromium_canonical_wheel_displaces_scroll_in_css_pixels() {
         let _serial = SERIAL_TEST_LOCK.lock().await;
-        let Some(live) = start(None).await else { return };
+        let Some(live) = start(None).await else {
+            return;
+        };
         let token = live.acquire("viewer-1").await;
         let (_media, mut control) = live.pair("viewer-1", "sub-wheel").await;
 
@@ -2410,14 +2948,20 @@ mod live {
             }
             sleep(Duration::from_millis(50)).await;
         }
-        assert!((scroll_top - 930.0).abs() <= 1.0, "expected ~930 CSS px scrollTop, got {scroll_top}");
+        assert!(
+            (scroll_top - 930.0).abs() <= 1.0,
+            "expected ~930 CSS px scrollTop, got {scroll_top}"
+        );
         live.finish().await;
     }
 
     #[tokio::test]
-    async fn real_chromium_control_select_arbitrates_updates_and_input_fairly_without_weakening_cancel() {
+    async fn real_chromium_control_select_arbitrates_updates_and_input_fairly_without_weakening_cancel(
+    ) {
         let _serial = SERIAL_TEST_LOCK.lock().await;
-        let Some(live) = start(None).await else { return };
+        let Some(live) = start(None).await else {
+            return;
+        };
         let token = live.acquire("viewer-1").await;
         let (mut media, mut control) = live.pair("viewer-1", "sub-fair").await;
 
@@ -2453,7 +2997,12 @@ mod live {
         for seq in 1..=5u64 {
             send(
                 &mut control,
-                live.input(&token, "sub-fair", seq, json!({ "kind": "insertText", "text": format!("f{seq}") })),
+                live.input(
+                    &token,
+                    "sub-fair",
+                    seq,
+                    json!({ "kind": "insertText", "text": format!("f{seq}") }),
+                ),
             )
             .await;
         }
@@ -2471,7 +3020,10 @@ mod live {
                 )
                 .await
                 .unwrap();
-            observed = val["result"]["value"].as_str().unwrap_or_default().to_string();
+            observed = val["result"]["value"]
+                .as_str()
+                .unwrap_or_default()
+                .to_string();
             if observed == "f1f2f3f4f5" {
                 break;
             }
@@ -2482,7 +3034,10 @@ mod live {
         let _ = churn_task.await;
 
         // Drain queued snapshot messages and verify reverse workload: continuous input does not suppress a pushed update
-        while timeout(Duration::from_millis(30), control.next()).await.is_ok() {}
+        while timeout(Duration::from_millis(30), control.next())
+            .await
+            .is_ok()
+        {}
         let bumped_rev = global_session_registry()
             .record_cdp_navigation(&live.session_id, None, &[])
             .await
@@ -2490,7 +3045,12 @@ mod live {
         for seq in 6..=15u64 {
             send(
                 &mut control,
-                live.input(&token, "sub-fair", seq, json!({ "kind": "insertText", "text": "x" })),
+                live.input(
+                    &token,
+                    "sub-fair",
+                    seq,
+                    json!({ "kind": "insertText", "text": "x" }),
+                ),
             )
             .await;
         }
@@ -2505,7 +3065,10 @@ mod live {
                 break;
             }
         }
-        assert!(saw_bumped, "continuous input must not suppress latest session snapshot update");
+        assert!(
+            saw_bumped,
+            "continuous input must not suppress latest session snapshot update"
+        );
 
         // Wait for all 10 "x" inputs from the reverse burst to settle on the DOM before testing cancel priority
         let mut settled = String::new();
@@ -2519,7 +3082,10 @@ mod live {
                 )
                 .await
                 .unwrap();
-            settled = val["result"]["value"].as_str().unwrap_or_default().to_string();
+            settled = val["result"]["value"]
+                .as_str()
+                .unwrap_or_default()
+                .to_string();
             if settled == "f1f2f3f4f5xxxxxxxxxx" {
                 break;
             }
@@ -2540,7 +3106,12 @@ mod live {
         drop(media);
         sleep(Duration::from_millis(50)).await;
         let _ = control
-            .send(live.input(&token, "sub-fair", 16, json!({ "kind": "insertText", "text": "post-cancel" })))
+            .send(live.input(
+                &token,
+                "sub-fair",
+                16,
+                json!({ "kind": "insertText", "text": "post-cancel" }),
+            ))
             .await;
         sleep(Duration::from_millis(150)).await;
         let after = live
@@ -2616,25 +3187,38 @@ mod native_release {
                     } else {
                         json!({"id": cmd["id"], "result": {}})
                     };
-                    if method.starts_with("Input.") && fail.load(Ordering::SeqCst)
+                    if method.starts_with("Input.")
+                        && fail.load(Ordering::SeqCst)
                         && block_after.swap(false, Ordering::SeqCst)
                     {
                         block.store(true, Ordering::SeqCst);
                     }
-                    if ws.send(Message::Text(reply.to_string().into())).await.is_err() {
+                    if ws
+                        .send(Message::Text(reply.to_string().into()))
+                        .await
+                        .is_err()
+                    {
                         break;
                     }
                 }
             }
         });
-        let client = CdpClient::connect(&format!("ws://{addr}")).await.expect("mock cdp");
+        let client = CdpClient::connect(&format!("ws://{addr}"))
+            .await
+            .expect("mock cdp");
         MockNative {
             target: NativeInputTarget {
                 client,
                 page_session_id: "ORIGINAL-PAGE-SESSION".to_string(),
                 geometry: TargetGeometry {
-                    css_width: 1000.0, css_height: 800.0, offset_top: 0.0, scroll_x: 0.0,
-                    scroll_y: 0.0, page_scale: 1.0, visual_offset_x: 0.0, visual_offset_y: 0.0,
+                    css_width: 1000.0,
+                    css_height: 800.0,
+                    offset_top: 0.0,
+                    scroll_x: 0.0,
+                    scroll_y: 0.0,
+                    page_scale: 1.0,
+                    visual_offset_x: 0.0,
+                    visual_offset_y: 0.0,
                     dpr: 1.0,
                 },
             },
@@ -2664,13 +3248,41 @@ mod native_release {
     /// Holds key `a`/`KeyA` and the left button (pointer last at 0.25, 0.75) on `native`.
     async fn hold(manager: &SessionInputManager, native: &MockNative, token: &str) {
         for (seq, event) in [
-            (1, InputEvent::KeyDown { key: "a".into(), code: "KeyA".into(), modifiers: 0 }),
-            (2, InputEvent::PointerDown { button: MouseButton::Left, u: 0.1, v: 0.1, modifiers: 0 }),
-            (3, InputEvent::PointerMove { u: 0.25, v: 0.75, modifiers: 0 }),
+            (
+                1,
+                InputEvent::KeyDown {
+                    key: "a".into(),
+                    code: "KeyA".into(),
+                    modifiers: 0,
+                },
+            ),
+            (
+                2,
+                InputEvent::PointerDown {
+                    button: MouseButton::Left,
+                    u: 0.1,
+                    v: 0.1,
+                    modifiers: 0,
+                },
+            ),
+            (
+                3,
+                InputEvent::PointerMove {
+                    u: 0.25,
+                    v: 0.75,
+                    modifiers: 0,
+                },
+            ),
         ] {
-            manager.enqueue_input(input(token, seq, event.clone())).await.unwrap();
+            manager
+                .enqueue_input(input(token, seq, event.clone()))
+                .await
+                .unwrap();
             let gate = manager.begin_dispatch(token).await.unwrap();
-            manager.prepare_native_input(&gate, native.target.clone(), &event).await.unwrap();
+            manager
+                .prepare_native_input(&gate, native.target.clone(), &event)
+                .await
+                .unwrap();
             native.target.dispatch(&event).await.unwrap();
             manager.confirm_native_input(&gate, &event).await;
         }
@@ -2679,17 +3291,55 @@ mod native_release {
     }
 
     fn input_commands(native: &MockNative) -> Vec<Value> {
-        native.commands.lock().iter().filter(|c| c["method"].as_str().is_some_and(|m| m.starts_with("Input."))).cloned().collect()
+        native
+            .commands
+            .lock()
+            .iter()
+            .filter(|c| {
+                c["method"]
+                    .as_str()
+                    .is_some_and(|m| m.starts_with("Input."))
+            })
+            .cloned()
+            .collect()
     }
 
     fn assert_released_exactly(native: &MockNative, what: &str) {
         let commands = input_commands(native);
-        let key_up = commands.iter().find(|c| c["method"] == "Input.dispatchKeyEvent").unwrap_or_else(|| panic!("{what}: no keyUp: {commands:?}"));
-        assert_eq!((&key_up["params"]["type"], &key_up["params"]["key"], &key_up["params"]["code"]), (&json!("keyUp"), &json!("a"), &json!("KeyA")), "{what}: {key_up}");
-        assert_eq!(key_up["sessionId"], "ORIGINAL-PAGE-SESSION", "{what}: original native identity");
-        let mouse_up = commands.iter().find(|c| c["method"] == "Input.dispatchMouseEvent").unwrap_or_else(|| panic!("{what}: no mouseUp: {commands:?}"));
-        assert_eq!((&mouse_up["params"]["type"], &mouse_up["params"]["button"]), (&json!("mouseReleased"), &json!("left")), "{what}: {mouse_up}");
-        assert_eq!((mouse_up["params"]["x"].as_f64(), mouse_up["params"]["y"].as_f64()), (Some(250.0), Some(600.0)), "{what}: released where the pointer was");
+        let key_up = commands
+            .iter()
+            .find(|c| c["method"] == "Input.dispatchKeyEvent")
+            .unwrap_or_else(|| panic!("{what}: no keyUp: {commands:?}"));
+        assert_eq!(
+            (
+                &key_up["params"]["type"],
+                &key_up["params"]["key"],
+                &key_up["params"]["code"]
+            ),
+            (&json!("keyUp"), &json!("a"), &json!("KeyA")),
+            "{what}: {key_up}"
+        );
+        assert_eq!(
+            key_up["sessionId"], "ORIGINAL-PAGE-SESSION",
+            "{what}: original native identity"
+        );
+        let mouse_up = commands
+            .iter()
+            .find(|c| c["method"] == "Input.dispatchMouseEvent")
+            .unwrap_or_else(|| panic!("{what}: no mouseUp: {commands:?}"));
+        assert_eq!(
+            (&mouse_up["params"]["type"], &mouse_up["params"]["button"]),
+            (&json!("mouseReleased"), &json!("left")),
+            "{what}: {mouse_up}"
+        );
+        assert_eq!(
+            (
+                mouse_up["params"]["x"].as_f64(),
+                mouse_up["params"]["y"].as_f64()
+            ),
+            (Some(250.0), Some(600.0)),
+            "{what}: released where the pointer was"
+        );
         assert_eq!(mouse_up["sessionId"], "ORIGINAL-PAGE-SESSION");
     }
 
@@ -2697,11 +3347,18 @@ mod native_release {
     async fn every_termination_path_releases_on_the_captured_identity() {
         for path in ["release", "revoke", "holder", "gap", "overflow", "expiry"] {
             let native = mock_native().await;
-            let ttl = if path == "expiry" { Duration::from_millis(250) } else { Duration::from_secs(30) };
+            let ttl = if path == "expiry" {
+                Duration::from_millis(250)
+            } else {
+                Duration::from_secs(30)
+            };
             let manager = SessionInputManager::with_lease_ttl(ttl);
             let (token, _) = manager.acquire_lease("viewer-1", "human").await.unwrap();
             hold(&manager, &native, &token).await;
-            assert!(input_commands(&native).is_empty(), "{path}: nothing released while the lease is live");
+            assert!(
+                input_commands(&native).is_empty(),
+                "{path}: nothing released while the lease is live"
+            );
             match path {
                 "release" => {
                     manager.release_lease(&token).await.unwrap();
@@ -2709,13 +3366,23 @@ mod native_release {
                 "revoke" => manager.revoke_lease().await.unwrap(),
                 "holder" => manager.revoke_lease_if_holder("viewer-1").await.unwrap(),
                 "gap" => {
-                    let err = manager.enqueue_input(input(&token, 9, InputEvent::PointerCancel)).await.unwrap_err();
+                    let err = manager
+                        .enqueue_input(input(&token, 9, InputEvent::PointerCancel))
+                        .await
+                        .unwrap_err();
                     assert!(matches!(err, InputError::SequenceGap { .. }), "{err:?}");
                 }
                 "overflow" => {
                     let mut overflowed = false;
                     for seq in 4..(4 + MAX_RELIABLE_RECORDS as u64 + 8) {
-                        if let Err(err) = manager.enqueue_input(input(&token, seq, InputEvent::InsertText { text: "x".into() })).await {
+                        if let Err(err) = manager
+                            .enqueue_input(input(
+                                &token,
+                                seq,
+                                InputEvent::InsertText { text: "x".into() },
+                            ))
+                            .await
+                        {
                             assert_eq!(err, InputError::QueueOverflow);
                             overflowed = true;
                             break;
@@ -2754,10 +3421,20 @@ mod native_release {
         let manager = SessionInputManager::new();
         let (token, _) = manager.acquire_lease("viewer-1", "human").await.unwrap();
         hold(&manager, &native, &token).await;
-        let event = InputEvent::KeyUp { key: "a".into(), code: "KeyA".into(), modifiers: 0 };
-        manager.enqueue_input(input(&token, 4, event.clone())).await.unwrap();
+        let event = InputEvent::KeyUp {
+            key: "a".into(),
+            code: "KeyA".into(),
+            modifiers: 0,
+        };
+        manager
+            .enqueue_input(input(&token, 4, event.clone()))
+            .await
+            .unwrap();
         let gate = manager.begin_dispatch(&token).await.unwrap();
-        manager.prepare_native_input(&gate, native.target.clone(), &event).await.unwrap();
+        manager
+            .prepare_native_input(&gate, native.target.clone(), &event)
+            .await
+            .unwrap();
         native.fail_input.store(true, Ordering::SeqCst);
         assert!(native.target.dispatch(&event).await.is_err());
         drop(gate);
@@ -2773,17 +3450,26 @@ mod native_release {
         use dam_hopper_server::browser_host::screencast::ScreencastProducer;
 
         let _serial = SERIAL_TEST_LOCK.lock().await;
-        let Some(live) = live::start(None).await else { return };
+        let Some(live) = live::start(None).await else {
+            return;
+        };
         let token = live.acquire("viewer-1").await;
         let (_media, mut control) = live.pair("viewer-1", "sub-written").await;
         let native = mock_native().await;
         let producer = Arc::new(ScreencastProducer::new(
-            live.session_id.clone(), live.incarnation.clone(), 1, 1,
-            native.target.client.clone(), "target".into(), native.target.geometry.clone(),
+            live.session_id.clone(),
+            live.incarnation.clone(),
+            1,
+            1,
+            native.target.client.clone(),
+            "target".into(),
+            native.target.geometry.clone(),
         ));
         producer.ensure_page_session().await.unwrap();
         get_or_register_producer(&live.session_id, producer).await;
-        let manager = dam_hopper_server::api::browser_host::get_or_create_input_manager(&live.session_id).await;
+        let manager =
+            dam_hopper_server::api::browser_host::get_or_create_input_manager(&live.session_id)
+                .await;
         let finished = Arc::new(tokio::sync::Notify::new());
         let hook = finished.clone();
         manager.set_lease_end_hook(Arc::new(move |_| {
@@ -2791,24 +3477,47 @@ mod native_release {
             Box::pin(async move { hook.notify_one() })
         }));
         native.block_input.store(true, Ordering::SeqCst);
-        live::send(&mut control, live.input(&token, "sub-written", 1, live::key_down())).await;
-        tokio::time::timeout(Duration::from_secs(2), native.blocked.notified()).await.unwrap();
-        live::send(&mut control, live.input(&token, "sub-written", 2, json!({
-            "kind": "insertText", "text": "must not be dispatched"
-        }))).await;
+        live::send(
+            &mut control,
+            live.input(&token, "sub-written", 1, live::key_down()),
+        )
+        .await;
+        tokio::time::timeout(Duration::from_secs(2), native.blocked.notified())
+            .await
+            .unwrap();
+        live::send(
+            &mut control,
+            live.input(
+                &token,
+                "sub-written",
+                2,
+                json!({
+                    "kind": "insertText", "text": "must not be dispatched"
+                }),
+            ),
+        )
+        .await;
         control.close(None).await.unwrap();
         drop(control);
         tokio::time::timeout(Duration::from_secs(2), async {
             while manager.validate_lease(&token).await.is_ok() {
                 tokio::task::yield_now().await;
             }
-        }).await.unwrap();
-        assert!(!input_commands(&native).iter().any(|c| c["params"]["type"] == "keyUp"));
+        })
+        .await
+        .unwrap();
+        assert!(!input_commands(&native)
+            .iter()
+            .any(|c| c["params"]["type"] == "keyUp"));
         native.block_input.store(false, Ordering::SeqCst);
         native.resume.notify_one();
-        tokio::time::timeout(Duration::from_secs(2), finished.notified()).await.unwrap();
+        tokio::time::timeout(Duration::from_secs(2), finished.notified())
+            .await
+            .unwrap();
         let commands = input_commands(&native);
-        assert!(commands.iter().any(|c| c["params"]["type"] == "keyUp" && c["sessionId"] == "ORIGINAL-PAGE-SESSION"));
+        assert!(commands
+            .iter()
+            .any(|c| c["params"]["type"] == "keyUp" && c["sessionId"] == "ORIGINAL-PAGE-SESSION"));
         assert!(!commands.iter().any(|c| c["method"] == "Input.insertText"));
         live.finish().await;
     }
@@ -2819,31 +3528,69 @@ mod native_release {
         use dam_hopper_server::browser_host::screencast::ScreencastProducer;
 
         let _serial = SERIAL_TEST_LOCK.lock().await;
-        let Some(live) = live::start(None).await else { return };
+        let Some(live) = live::start(None).await else {
+            return;
+        };
         let token = live.acquire("viewer-1").await;
         let (_media, mut control) = live.pair("viewer-1", "sub-paste-tail").await;
         let native = mock_native().await;
         let producer = Arc::new(ScreencastProducer::new(
-            live.session_id.clone(), live.incarnation.clone(), 1, 1,
-            native.target.client.clone(), "target".into(), native.target.geometry.clone(),
+            live.session_id.clone(),
+            live.incarnation.clone(),
+            1,
+            1,
+            native.target.client.clone(),
+            "target".into(),
+            native.target.geometry.clone(),
         ));
         producer.ensure_page_session().await.unwrap();
         get_or_register_producer(&live.session_id, producer).await;
-        let manager = dam_hopper_server::api::browser_host::get_or_create_input_manager(&live.session_id).await;
+        let manager =
+            dam_hopper_server::api::browser_host::get_or_create_input_manager(&live.session_id)
+                .await;
 
         native.block_input.store(true, Ordering::SeqCst);
-        live::send(&mut control, live.input(&token, "sub-paste-tail", 1, json!({
-            "kind": "insertText", "text": "FIRST_"
-        }))).await;
-        tokio::time::timeout(Duration::from_secs(2), native.blocked.notified()).await.unwrap();
+        live::send(
+            &mut control,
+            live.input(
+                &token,
+                "sub-paste-tail",
+                1,
+                json!({
+                    "kind": "insertText", "text": "FIRST_"
+                }),
+            ),
+        )
+        .await;
+        tokio::time::timeout(Duration::from_secs(2), native.blocked.notified())
+            .await
+            .unwrap();
 
         // Queue a genuine multi-chunk tail while chunk 1 is in flight, then disconnect mid-paste.
-        live::send(&mut control, live.input(&token, "sub-paste-tail", 2, json!({
-            "kind": "insertText", "text": "SECOND_"
-        }))).await;
-        live::send(&mut control, live.input(&token, "sub-paste-tail", 3, json!({
-            "kind": "insertText", "text": "TAIL_"
-        }))).await;
+        live::send(
+            &mut control,
+            live.input(
+                &token,
+                "sub-paste-tail",
+                2,
+                json!({
+                    "kind": "insertText", "text": "SECOND_"
+                }),
+            ),
+        )
+        .await;
+        live::send(
+            &mut control,
+            live.input(
+                &token,
+                "sub-paste-tail",
+                3,
+                json!({
+                    "kind": "insertText", "text": "TAIL_"
+                }),
+            ),
+        )
+        .await;
         control.close(None).await.unwrap();
         drop(control);
 
@@ -2851,7 +3598,9 @@ mod native_release {
             while manager.validate_lease(&token).await.is_ok() {
                 tokio::task::yield_now().await;
             }
-        }).await.unwrap();
+        })
+        .await
+        .unwrap();
         native.block_input.store(false, Ordering::SeqCst);
         native.resume.notify_one();
         tokio::time::sleep(Duration::from_millis(80)).await;
@@ -2890,14 +3639,20 @@ mod native_release {
 
         impl Stream for BlockableWs {
             type Item = Result<Message, tokio_tungstenite::tungstenite::Error>;
-            fn poll_next(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Self::Item>> {
+            fn poll_next(
+                mut self: Pin<&mut Self>,
+                cx: &mut Context<'_>,
+            ) -> Poll<Option<Self::Item>> {
                 Pin::new(&mut self.in_rx).poll_recv(cx)
             }
         }
 
         impl Sink<Message> for BlockableWs {
             type Error = tokio_tungstenite::tungstenite::Error;
-            fn poll_ready(self: Pin<&mut Self>, _cx: &mut Context<'_>) -> Poll<Result<(), Self::Error>> {
+            fn poll_ready(
+                self: Pin<&mut Self>,
+                _cx: &mut Context<'_>,
+            ) -> Poll<Result<(), Self::Error>> {
                 Poll::Ready(Ok(()))
             }
             fn start_send(self: Pin<&mut Self>, item: Message) -> Result<(), Self::Error> {
@@ -2909,7 +3664,10 @@ mod native_release {
                 }
                 Ok(())
             }
-            fn poll_flush(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Result<(), Self::Error>> {
+            fn poll_flush(
+                self: Pin<&mut Self>,
+                cx: &mut Context<'_>,
+            ) -> Poll<Result<(), Self::Error>> {
                 if self.block_write.load(Ordering::Acquire) {
                     *self.waker.lock().unwrap() = Some(cx.waker().clone());
                     self.write_blocked.notify_one();
@@ -2917,13 +3675,18 @@ mod native_release {
                 }
                 Poll::Ready(Ok(()))
             }
-            fn poll_close(self: Pin<&mut Self>, _cx: &mut Context<'_>) -> Poll<Result<(), Self::Error>> {
+            fn poll_close(
+                self: Pin<&mut Self>,
+                _cx: &mut Context<'_>,
+            ) -> Poll<Result<(), Self::Error>> {
                 Poll::Ready(Ok(()))
             }
         }
 
         let _serial = SERIAL_TEST_LOCK.lock().await;
-        let Some(live) = live::start(None).await else { return };
+        let Some(live) = live::start(None).await else {
+            return;
+        };
         let token = live.acquire("viewer-1").await;
         let (_media, mut control) = live.pair("viewer-1", "sub-actor-queued").await;
 
@@ -2951,16 +3714,35 @@ mod native_release {
                 } else {
                     json!({})
                 };
-                if in_tx.send(Ok(Message::Text(json!({"id": cmd["id"], "result": result}).to_string().into()))).is_err() {
+                if in_tx
+                    .send(Ok(Message::Text(
+                        json!({"id": cmd["id"], "result": result})
+                            .to_string()
+                            .into(),
+                    )))
+                    .is_err()
+                {
                     break;
                 }
             }
         });
         let producer = Arc::new(ScreencastProducer::new(
-            live.session_id.clone(), live.incarnation.clone(), 1, 1,
-            client.clone(), "target".into(), TargetGeometry {
-                css_width: 1000.0, css_height: 800.0, offset_top: 0.0, scroll_x: 0.0,
-                scroll_y: 0.0, page_scale: 1.0, visual_offset_x: 0.0, visual_offset_y: 0.0, dpr: 1.0,
+            live.session_id.clone(),
+            live.incarnation.clone(),
+            1,
+            1,
+            client.clone(),
+            "target".into(),
+            TargetGeometry {
+                css_width: 1000.0,
+                css_height: 800.0,
+                offset_top: 0.0,
+                scroll_x: 0.0,
+                scroll_y: 0.0,
+                page_scale: 1.0,
+                visual_offset_x: 0.0,
+                visual_offset_y: 0.0,
+                dpr: 1.0,
             },
         ));
         producer.ensure_page_session().await.unwrap();
@@ -2969,24 +3751,42 @@ mod native_release {
         block_write.store(true, Ordering::Release);
         let blocker_client = client.clone();
         let blocker = tokio::spawn(async move {
-            blocker_client.send_command("Runtime.evaluate", Some(json!({"expression": "1"})), Some("ORIGINAL-PAGE-SESSION")).await
+            blocker_client
+                .send_command(
+                    "Runtime.evaluate",
+                    Some(json!({"expression": "1"})),
+                    Some("ORIGINAL-PAGE-SESSION"),
+                )
+                .await
         });
-        tokio::time::timeout(Duration::from_secs(2), write_blocked.notified()).await.unwrap();
+        tokio::time::timeout(Duration::from_secs(2), write_blocked.notified())
+            .await
+            .unwrap();
         let baseline_sent = client.stats().total_commands_sent.load(Ordering::Relaxed);
-        live::send(&mut control, live.input(&token, "sub-actor-queued", 1, live::key_down())).await;
+        live::send(
+            &mut control,
+            live.input(&token, "sub-actor-queued", 1, live::key_down()),
+        )
+        .await;
         tokio::time::timeout(Duration::from_secs(2), async {
             while client.stats().total_commands_sent.load(Ordering::Relaxed) <= baseline_sent {
                 tokio::task::yield_now().await;
             }
-        }).await.expect("keyDown must be queued into CDP actor command channel");
+        })
+        .await
+        .expect("keyDown must be queued into CDP actor command channel");
         control.close(None).await.unwrap();
         drop(control);
-        let manager = dam_hopper_server::api::browser_host::get_or_create_input_manager(&live.session_id).await;
+        let manager =
+            dam_hopper_server::api::browser_host::get_or_create_input_manager(&live.session_id)
+                .await;
         tokio::time::timeout(Duration::from_secs(2), async {
             while manager.validate_lease(&token).await.is_ok() {
                 tokio::task::yield_now().await;
             }
-        }).await.unwrap();
+        })
+        .await
+        .unwrap();
         block_write.store(false, Ordering::Release);
         if let Some(w) = waker.lock().unwrap().take() {
             w.wake();
@@ -3000,18 +3800,30 @@ mod native_release {
                     Err(error) => panic!("unexpected acquire error: {error:?}"),
                 }
             }
-        }).await.unwrap();
+        })
+        .await
+        .unwrap();
         responder.abort();
         assert!(manager.release_failure().await.is_none());
         let sent = sent_log.lock().clone();
-        assert!(!sent.iter().any(|c| c["params"]["type"] == "rawKeyDown"), "unwritten keyDown must never be written: {sent:?}");
-        assert!(sent.iter().any(|c| c["params"]["type"] == "keyUp" && c["sessionId"] == "ORIGINAL-PAGE-SESSION"), "cleanup must release prepared keyUp: {sent:?}");
+        assert!(
+            !sent.iter().any(|c| c["params"]["type"] == "rawKeyDown"),
+            "unwritten keyDown must never be written: {sent:?}"
+        );
+        assert!(
+            sent.iter().any(
+                |c| c["params"]["type"] == "keyUp" && c["sessionId"] == "ORIGINAL-PAGE-SESSION"
+            ),
+            "cleanup must release prepared keyUp: {sent:?}"
+        );
         live.finish().await;
     }
 
     #[tokio::test]
     async fn held_keys_cap_rejects_excess_physical_keys_and_releases_tracked_holds() {
-        use dam_hopper_server::browser_host::control_input::{handle_control_text, ControlInputContext, ControlInputOutcome};
+        use dam_hopper_server::browser_host::control_input::{
+            handle_control_text, ControlInputContext, ControlInputOutcome,
+        };
         use dam_hopper_server::browser_host::input::MAX_HELD_KEYS;
         use dam_hopper_server::browser_host::media::{get_or_register_producer, GLOBAL_PRODUCERS};
         use dam_hopper_server::browser_host::screencast::ScreencastProducer;
@@ -3019,98 +3831,199 @@ mod native_release {
         let native = mock_native().await;
         let session_id = uuid::Uuid::new_v4().to_string();
         let producer = Arc::new(ScreencastProducer::new(
-            session_id.clone(), "inc".into(), 1, 1, native.target.client.clone(),
-            "target".into(), native.target.geometry.clone(),
+            session_id.clone(),
+            "inc".into(),
+            1,
+            1,
+            native.target.client.clone(),
+            "target".into(),
+            native.target.geometry.clone(),
         ));
         producer.ensure_page_session().await.unwrap();
         get_or_register_producer(&session_id, producer).await;
         let manager = Arc::new(SessionInputManager::new());
         let (token, _) = manager.acquire_lease("viewer-1", "human").await.unwrap();
         let context = ControlInputContext {
-            input_manager: &manager, session_id: &session_id, viewer_id: "viewer-1",
-            subscription_epoch: "sub", paired: true,
+            input_manager: &manager,
+            session_id: &session_id,
+            viewer_id: "viewer-1",
+            subscription_epoch: "sub",
+            paired: true,
         };
         for i in 0..MAX_HELD_KEYS {
-            let msg = input(&token, i as u64 + 1, InputEvent::KeyDown {
-                key: format!("k{i}"), code: format!("Key{i}"), modifiers: 0,
-            });
-            assert!(matches!(handle_control_text(&context, &serde_json::to_string(&msg).unwrap()).await, ControlInputOutcome::Continue));
+            let msg = input(
+                &token,
+                i as u64 + 1,
+                InputEvent::KeyDown {
+                    key: format!("k{i}"),
+                    code: format!("Key{i}"),
+                    modifiers: 0,
+                },
+            );
+            assert!(matches!(
+                handle_control_text(&context, &serde_json::to_string(&msg).unwrap()).await,
+                ControlInputOutcome::Continue
+            ));
         }
         native.commands.lock().clear();
-        let overflow_msg = input(&token, MAX_HELD_KEYS as u64 + 1, InputEvent::KeyDown {
-            key: "extra".into(), code: "KeyExtra".into(), modifiers: 0,
-        });
-        assert!(matches!(handle_control_text(&context, &serde_json::to_string(&overflow_msg).unwrap()).await, ControlInputOutcome::DispatchFailed));
+        let overflow_msg = input(
+            &token,
+            MAX_HELD_KEYS as u64 + 1,
+            InputEvent::KeyDown {
+                key: "extra".into(),
+                code: "KeyExtra".into(),
+                modifiers: 0,
+            },
+        );
+        assert!(matches!(
+            handle_control_text(&context, &serde_json::to_string(&overflow_msg).unwrap()).await,
+            ControlInputOutcome::DispatchFailed
+        ));
         assert!(manager.validate_lease(&token).await.is_err());
         let commands = input_commands(&native);
         assert!(!commands.iter().any(|c| c["params"]["code"] == "KeyExtra"));
-        assert_eq!(commands.iter().filter(|c| c["params"]["type"] == "keyUp").count(), MAX_HELD_KEYS);
+        assert_eq!(
+            commands
+                .iter()
+                .filter(|c| c["params"]["type"] == "keyUp")
+                .count(),
+            MAX_HELD_KEYS
+        );
         GLOBAL_PRODUCERS.write().await.remove(&session_id);
     }
 
     #[tokio::test]
     async fn control_handler_fences_failed_keyup_and_retries_original_release() {
-        use dam_hopper_server::browser_host::control_input::{handle_control_text, ControlInputContext, ControlInputOutcome};
+        use dam_hopper_server::browser_host::control_input::{
+            handle_control_text, ControlInputContext, ControlInputOutcome,
+        };
         use dam_hopper_server::browser_host::media::{get_or_register_producer, GLOBAL_PRODUCERS};
         use dam_hopper_server::browser_host::screencast::ScreencastProducer;
 
         let native = mock_native().await;
         let session_id = uuid::Uuid::new_v4().to_string();
         let producer = Arc::new(ScreencastProducer::new(
-            session_id.clone(), "inc".into(), 1, 1, native.target.client.clone(),
-            "target".into(), native.target.geometry.clone(),
+            session_id.clone(),
+            "inc".into(),
+            1,
+            1,
+            native.target.client.clone(),
+            "target".into(),
+            native.target.geometry.clone(),
         ));
         producer.ensure_page_session().await.unwrap();
         get_or_register_producer(&session_id, producer).await;
         let manager = Arc::new(SessionInputManager::new());
         let (token, _) = manager.acquire_lease("viewer-1", "human").await.unwrap();
         let context = ControlInputContext {
-            input_manager: &manager, session_id: &session_id, viewer_id: "viewer-1",
-            subscription_epoch: "sub", paired: true,
+            input_manager: &manager,
+            session_id: &session_id,
+            viewer_id: "viewer-1",
+            subscription_epoch: "sub",
+            paired: true,
         };
-        let down = input(&token, 1, InputEvent::KeyDown { key: "a".into(), code: "KeyA".into(), modifiers: 0 });
-        assert!(matches!(handle_control_text(&context, &serde_json::to_string(&down).unwrap()).await, ControlInputOutcome::Continue));
+        let down = input(
+            &token,
+            1,
+            InputEvent::KeyDown {
+                key: "a".into(),
+                code: "KeyA".into(),
+                modifiers: 0,
+            },
+        );
+        assert!(matches!(
+            handle_control_text(&context, &serde_json::to_string(&down).unwrap()).await,
+            ControlInputOutcome::Continue
+        ));
         native.fail_input.store(true, Ordering::SeqCst);
-        let up = input(&token, 2, InputEvent::KeyUp { key: "a".into(), code: "KeyA".into(), modifiers: 0 });
-        assert!(matches!(handle_control_text(&context, &serde_json::to_string(&up).unwrap()).await, ControlInputOutcome::ReleaseFailed(_)));
+        let up = input(
+            &token,
+            2,
+            InputEvent::KeyUp {
+                key: "a".into(),
+                code: "KeyA".into(),
+                modifiers: 0,
+            },
+        );
+        assert!(matches!(
+            handle_control_text(&context, &serde_json::to_string(&up).unwrap()).await,
+            ControlInputOutcome::ReleaseFailed(_)
+        ));
         assert!(manager.validate_lease(&token).await.is_err());
         assert!(manager.release_failure().await.is_some());
         native.fail_input.store(false, Ordering::SeqCst);
         native.commands.lock().clear();
         manager.acquire_lease("viewer-2", "human").await.unwrap();
         let commands = input_commands(&native);
-        assert!(commands.iter().any(|c| c["params"]["type"] == "keyUp" && c["sessionId"] == "ORIGINAL-PAGE-SESSION"), "{commands:?}");
+        assert!(
+            commands.iter().any(
+                |c| c["params"]["type"] == "keyUp" && c["sessionId"] == "ORIGINAL-PAGE-SESSION"
+            ),
+            "{commands:?}"
+        );
         GLOBAL_PRODUCERS.write().await.remove(&session_id);
     }
 
     #[tokio::test]
     async fn lost_native_dispatch_outcome_blocks_reacquisition() {
-        use dam_hopper_server::browser_host::control_input::{handle_control_text, ControlInputContext, ControlInputOutcome};
+        use dam_hopper_server::browser_host::control_input::{
+            handle_control_text, ControlInputContext, ControlInputOutcome,
+        };
         use dam_hopper_server::browser_host::media::{get_or_register_producer, GLOBAL_PRODUCERS};
         use dam_hopper_server::browser_host::screencast::ScreencastProducer;
 
         let native = mock_native().await;
         let session_id = uuid::Uuid::new_v4().to_string();
         let producer = Arc::new(ScreencastProducer::new(
-            session_id.clone(), "inc".into(), 1, 1, native.target.client.clone(),
-            "target".into(), native.target.geometry.clone(),
+            session_id.clone(),
+            "inc".into(),
+            1,
+            1,
+            native.target.client.clone(),
+            "target".into(),
+            native.target.geometry.clone(),
         ));
         producer.ensure_page_session().await.unwrap();
         get_or_register_producer(&session_id, producer).await;
         let manager = Arc::new(SessionInputManager::new());
         let (token, _) = manager.acquire_lease("viewer-1", "human").await.unwrap();
         let context = ControlInputContext {
-            input_manager: &manager, session_id: &session_id, viewer_id: "viewer-1",
-            subscription_epoch: "sub", paired: true,
+            input_manager: &manager,
+            session_id: &session_id,
+            viewer_id: "viewer-1",
+            subscription_epoch: "sub",
+            paired: true,
         };
         native.drop_input.store(true, Ordering::SeqCst);
-        let down = input(&token, 1, InputEvent::KeyDown { key: "a".into(), code: "KeyA".into(), modifiers: 0 });
-        assert!(matches!(handle_control_text(&context, &serde_json::to_string(&down).unwrap()).await, ControlInputOutcome::ReleaseFailed(_)));
+        let down = input(
+            &token,
+            1,
+            InputEvent::KeyDown {
+                key: "a".into(),
+                code: "KeyA".into(),
+                modifiers: 0,
+            },
+        );
+        assert!(matches!(
+            handle_control_text(&context, &serde_json::to_string(&down).unwrap()).await,
+            ControlInputOutcome::ReleaseFailed(_)
+        ));
         assert!(manager.validate_lease(&token).await.is_err());
-        assert!(manager.release_failure().await.unwrap().contains("unresolved"));
-        assert!(matches!(manager.acquire_lease("viewer-2", "human").await, Err(InputError::ReleaseFailed(_))));
-        assert!(!input_commands(&native).iter().any(|c| c["params"]["type"] == "keyUp"),
-            "uncertain command must not be reported as reconciled by a later release");
+        assert!(manager
+            .release_failure()
+            .await
+            .unwrap()
+            .contains("unresolved"));
+        assert!(matches!(
+            manager.acquire_lease("viewer-2", "human").await,
+            Err(InputError::ReleaseFailed(_))
+        ));
+        assert!(
+            !input_commands(&native)
+                .iter()
+                .any(|c| c["params"]["type"] == "keyUp"),
+            "uncertain command must not be reported as reconciled by a later release"
+        );
         GLOBAL_PRODUCERS.write().await.remove(&session_id);
     }
 
@@ -3122,19 +4035,39 @@ mod native_release {
         hold(&manager, &native, &token).await;
         native.drop_input.store(true, Ordering::SeqCst);
         assert!(manager.release_lease(&token).await.is_err());
-        assert!(manager.release_failure().await.unwrap().contains("unresolved"));
+        assert!(manager
+            .release_failure()
+            .await
+            .unwrap()
+            .contains("unresolved"));
         native.drop_input.store(false, Ordering::SeqCst);
-        tokio::time::timeout(Duration::from_secs(2), native.target.client.reconnect()).await.unwrap().unwrap();
+        tokio::time::timeout(Duration::from_secs(2), native.target.client.reconnect())
+            .await
+            .unwrap()
+            .unwrap();
         // The peer now accepts input, but a successful later command cannot prove whether the
         // previous unanswered release ran on the original connection.
-        native.target.dispatch(&InputEvent::KeyUp { key: "a".into(), code: "KeyA".into(), modifiers: 0 }).await.unwrap();
+        native
+            .target
+            .dispatch(&InputEvent::KeyUp {
+                key: "a".into(),
+                code: "KeyA".into(),
+                modifiers: 0,
+            })
+            .await
+            .unwrap();
         assert!(manager.release_native().await.is_err());
-        assert!(matches!(manager.acquire_lease("viewer-2", "human").await, Err(InputError::ReleaseFailed(_))));
+        assert!(matches!(
+            manager.acquire_lease("viewer-2", "human").await,
+            Err(InputError::ReleaseFailed(_))
+        ));
     }
 
     #[tokio::test]
     async fn cancelled_dequeued_release_waiting_on_gate_releases_original_input() {
-        use dam_hopper_server::browser_host::control_input::{handle_control_text, ControlInputContext};
+        use dam_hopper_server::browser_host::control_input::{
+            handle_control_text, ControlInputContext,
+        };
         use dam_hopper_server::browser_host::media::{get_or_register_producer, GLOBAL_PRODUCERS};
         use dam_hopper_server::browser_host::screencast::ScreencastProducer;
         use std::task::Poll;
@@ -3142,8 +4075,13 @@ mod native_release {
         let native = mock_native().await;
         let session_id = uuid::Uuid::new_v4().to_string();
         let producer = Arc::new(ScreencastProducer::new(
-            session_id.clone(), "inc".into(), 1, 1, native.target.client.clone(),
-            "target".into(), native.target.geometry.clone(),
+            session_id.clone(),
+            "inc".into(),
+            1,
+            1,
+            native.target.client.clone(),
+            "target".into(),
+            native.target.geometry.clone(),
         ));
         producer.ensure_page_session().await.unwrap();
         get_or_register_producer(&session_id, producer).await;
@@ -3157,18 +4095,35 @@ mod native_release {
             Box::pin(async move { hook.notify_one() })
         }));
         let context = ControlInputContext {
-            input_manager: &manager, session_id: &session_id, viewer_id: "viewer-1",
-            subscription_epoch: "sub", paired: true,
+            input_manager: &manager,
+            session_id: &session_id,
+            viewer_id: "viewer-1",
+            subscription_epoch: "sub",
+            paired: true,
         };
-        let release = serde_json::to_string(&input(&token, 4, InputEvent::KeyUp {
-            key: "a".into(), code: "KeyA".into(), modifiers: 0,
-        })).unwrap();
+        let release = serde_json::to_string(&input(
+            &token,
+            4,
+            InputEvent::KeyUp {
+                key: "a".into(),
+                code: "KeyA".into(),
+                modifiers: 0,
+            },
+        ))
+        .unwrap();
         let gate = manager.begin_dispatch(&token).await.unwrap();
-        let mut dispatch = Box::pin(tokio::task::unconstrained(handle_control_text(&context, &release)));
-        assert!(matches!(futures_util::poll!(dispatch.as_mut()), Poll::Pending));
+        let mut dispatch = Box::pin(tokio::task::unconstrained(handle_control_text(
+            &context, &release,
+        )));
+        assert!(matches!(
+            futures_util::poll!(dispatch.as_mut()),
+            Poll::Pending
+        ));
         drop(dispatch);
         drop(gate);
-        tokio::time::timeout(Duration::from_secs(2), notified.notified()).await.unwrap();
+        tokio::time::timeout(Duration::from_secs(2), notified.notified())
+            .await
+            .unwrap();
         assert!(manager.validate_lease(&token).await.is_err());
         assert_released_exactly(&native, "cancelled queued release");
         GLOBAL_PRODUCERS.write().await.remove(&session_id);
@@ -3176,7 +4131,9 @@ mod native_release {
 
     #[tokio::test]
     async fn cancelled_actor_queued_keydown_is_not_written_after_cleanup() {
-        use dam_hopper_server::browser_host::control_input::{handle_control_text, ControlInputContext};
+        use dam_hopper_server::browser_host::control_input::{
+            handle_control_text, ControlInputContext,
+        };
         use dam_hopper_server::browser_host::media::{get_or_register_producer, GLOBAL_PRODUCERS};
         use dam_hopper_server::browser_host::screencast::ScreencastProducer;
         use std::task::Poll;
@@ -3184,8 +4141,13 @@ mod native_release {
         let native = mock_native().await;
         let session_id = uuid::Uuid::new_v4().to_string();
         let producer = Arc::new(ScreencastProducer::new(
-            session_id.clone(), "inc".into(), 1, 1, native.target.client.clone(),
-            "target".into(), native.target.geometry.clone(),
+            session_id.clone(),
+            "inc".into(),
+            1,
+            1,
+            native.target.client.clone(),
+            "target".into(),
+            native.target.geometry.clone(),
         ));
         producer.ensure_page_session().await.unwrap();
         get_or_register_producer(&session_id, producer).await;
@@ -3202,34 +4164,75 @@ mod native_release {
         let blocker = {
             let client = native.target.client.clone();
             tokio::spawn(async move {
-                client.send_command("Input.insertText", Some(json!({"text": "blocker"})), Some("ORIGINAL-PAGE-SESSION")).await
+                client
+                    .send_command(
+                        "Input.insertText",
+                        Some(json!({"text": "blocker"})),
+                        Some("ORIGINAL-PAGE-SESSION"),
+                    )
+                    .await
             })
         };
-        tokio::time::timeout(Duration::from_secs(2), native.blocked.notified()).await.unwrap();
+        tokio::time::timeout(Duration::from_secs(2), native.blocked.notified())
+            .await
+            .unwrap();
         let context = ControlInputContext {
-            input_manager: &manager, session_id: &session_id, viewer_id: "viewer-1",
-            subscription_epoch: "sub", paired: true,
+            input_manager: &manager,
+            session_id: &session_id,
+            viewer_id: "viewer-1",
+            subscription_epoch: "sub",
+            paired: true,
         };
-        let down = serde_json::to_string(&input(&token, 1, InputEvent::KeyDown {
-            key: "a".into(), code: "KeyA".into(), modifiers: 0,
-        })).unwrap();
-        let mut dispatch = Box::pin(tokio::task::unconstrained(handle_control_text(&context, &down)));
-        assert!(matches!(futures_util::poll!(dispatch.as_mut()), Poll::Pending));
+        let down = serde_json::to_string(&input(
+            &token,
+            1,
+            InputEvent::KeyDown {
+                key: "a".into(),
+                code: "KeyA".into(),
+                modifiers: 0,
+            },
+        ))
+        .unwrap();
+        let mut dispatch = Box::pin(tokio::task::unconstrained(handle_control_text(
+            &context, &down,
+        )));
+        assert!(matches!(
+            futures_util::poll!(dispatch.as_mut()),
+            Poll::Pending
+        ));
         drop(dispatch);
         native.block_input.store(false, Ordering::SeqCst);
         native.resume.notify_one();
-        tokio::time::timeout(Duration::from_secs(2), blocker).await.unwrap().unwrap().unwrap();
-        tokio::time::timeout(Duration::from_secs(2), notified.notified()).await.unwrap();
+        tokio::time::timeout(Duration::from_secs(2), blocker)
+            .await
+            .unwrap()
+            .unwrap()
+            .unwrap();
+        tokio::time::timeout(Duration::from_secs(2), notified.notified())
+            .await
+            .unwrap();
         let commands = input_commands(&native);
-        assert!(!commands.iter().any(|c| c["params"]["type"] == "rawKeyDown" || c["params"]["type"] == "keyDown"), "{commands:?}");
-        assert!(commands.iter().any(|c| c["params"]["type"] == "keyUp" && c["sessionId"] == "ORIGINAL-PAGE-SESSION"), "{commands:?}");
+        assert!(
+            !commands
+                .iter()
+                .any(|c| c["params"]["type"] == "rawKeyDown" || c["params"]["type"] == "keyDown"),
+            "{commands:?}"
+        );
+        assert!(
+            commands.iter().any(
+                |c| c["params"]["type"] == "keyUp" && c["sessionId"] == "ORIGINAL-PAGE-SESSION"
+            ),
+            "{commands:?}"
+        );
         assert!(manager.validate_lease(&token).await.is_err());
         GLOBAL_PRODUCERS.write().await.remove(&session_id);
     }
 
     #[tokio::test]
     async fn lease_fence_cancels_actor_queued_input_without_dropping_handler() {
-        use dam_hopper_server::browser_host::control_input::{handle_control_text, ControlInputContext, ControlInputOutcome};
+        use dam_hopper_server::browser_host::control_input::{
+            handle_control_text, ControlInputContext, ControlInputOutcome,
+        };
         use dam_hopper_server::browser_host::media::{get_or_register_producer, GLOBAL_PRODUCERS};
         use dam_hopper_server::browser_host::screencast::ScreencastProducer;
         use std::task::Poll;
@@ -3237,8 +4240,13 @@ mod native_release {
         let native = mock_native().await;
         let session_id = uuid::Uuid::new_v4().to_string();
         let producer = Arc::new(ScreencastProducer::new(
-            session_id.clone(), "inc".into(), 1, 1, native.target.client.clone(),
-            "target".into(), native.target.geometry.clone(),
+            session_id.clone(),
+            "inc".into(),
+            1,
+            1,
+            native.target.client.clone(),
+            "target".into(),
+            native.target.geometry.clone(),
         ));
         producer.ensure_page_session().await.unwrap();
         get_or_register_producer(&session_id, producer).await;
@@ -3249,33 +4257,72 @@ mod native_release {
         let blocker = {
             let client = native.target.client.clone();
             tokio::spawn(async move {
-                client.send_command("Input.insertText", Some(json!({"text": "blocker"})), Some("ORIGINAL-PAGE-SESSION")).await
+                client
+                    .send_command(
+                        "Input.insertText",
+                        Some(json!({"text": "blocker"})),
+                        Some("ORIGINAL-PAGE-SESSION"),
+                    )
+                    .await
             })
         };
-        tokio::time::timeout(Duration::from_secs(2), native.blocked.notified()).await.unwrap();
+        tokio::time::timeout(Duration::from_secs(2), native.blocked.notified())
+            .await
+            .unwrap();
         let context = ControlInputContext {
-            input_manager: &manager, session_id: &session_id, viewer_id: "viewer-1",
-            subscription_epoch: "sub", paired: true,
+            input_manager: &manager,
+            session_id: &session_id,
+            viewer_id: "viewer-1",
+            subscription_epoch: "sub",
+            paired: true,
         };
-        let down = serde_json::to_string(&input(&token, 1, InputEvent::KeyDown {
-            key: "a".into(), code: "KeyA".into(), modifiers: 0,
-        })).unwrap();
-        let mut dispatch = Box::pin(tokio::task::unconstrained(handle_control_text(&context, &down)));
-        assert!(matches!(futures_util::poll!(dispatch.as_mut()), Poll::Pending));
+        let down = serde_json::to_string(&input(
+            &token,
+            1,
+            InputEvent::KeyDown {
+                key: "a".into(),
+                code: "KeyA".into(),
+                modifiers: 0,
+            },
+        ))
+        .unwrap();
+        let mut dispatch = Box::pin(tokio::task::unconstrained(handle_control_text(
+            &context, &down,
+        )));
+        assert!(matches!(
+            futures_util::poll!(dispatch.as_mut()),
+            Poll::Pending
+        ));
         manager.fence_lease().await;
         native.block_input.store(false, Ordering::SeqCst);
         native.resume.notify_one();
-        tokio::time::timeout(Duration::from_secs(2), blocker).await.unwrap().unwrap().unwrap();
-        assert!(matches!(tokio::time::timeout(Duration::from_secs(2), dispatch).await.unwrap(), ControlInputOutcome::DispatchFailed));
+        tokio::time::timeout(Duration::from_secs(2), blocker)
+            .await
+            .unwrap()
+            .unwrap()
+            .unwrap();
+        assert!(matches!(
+            tokio::time::timeout(Duration::from_secs(2), dispatch)
+                .await
+                .unwrap(),
+            ControlInputOutcome::DispatchFailed
+        ));
         let commands = input_commands(&native);
-        assert!(!commands.iter().any(|c| c["params"]["type"] == "rawKeyDown" || c["params"]["type"] == "keyDown"), "{commands:?}");
+        assert!(
+            !commands
+                .iter()
+                .any(|c| c["params"]["type"] == "rawKeyDown" || c["params"]["type"] == "keyDown"),
+            "{commands:?}"
+        );
         assert!(manager.validate_lease(&token).await.is_err());
         GLOBAL_PRODUCERS.write().await.remove(&session_id);
     }
 
     #[tokio::test]
     async fn cancelled_written_keydown_waits_for_reply_before_native_release() {
-        use dam_hopper_server::browser_host::control_input::{handle_control_text, ControlInputContext};
+        use dam_hopper_server::browser_host::control_input::{
+            handle_control_text, ControlInputContext,
+        };
         use dam_hopper_server::browser_host::media::{get_or_register_producer, GLOBAL_PRODUCERS};
         use dam_hopper_server::browser_host::screencast::ScreencastProducer;
         use tokio::sync::mpsc;
@@ -3292,7 +4339,11 @@ mod native_release {
             let (mut sink, mut stream) = ws.split();
             tokio::spawn(async move {
                 while let Some(response) = response_rx.recv().await {
-                    if sink.send(Message::Text(response.to_string().into())).await.is_err() {
+                    if sink
+                        .send(Message::Text(response.to_string().into()))
+                        .await
+                        .is_err()
+                    {
                         break;
                     }
                 }
@@ -3311,18 +4362,35 @@ mod native_release {
                 } else {
                     json!({})
                 };
-                if peer_responses.send(json!({"id": command["id"], "result": result})).is_err() {
+                if peer_responses
+                    .send(json!({"id": command["id"], "result": result}))
+                    .is_err()
+                {
                     break;
                 }
             }
         });
-        let client = CdpClient::connect(&format!("ws://{address}")).await.unwrap();
+        let client = CdpClient::connect(&format!("ws://{address}"))
+            .await
+            .unwrap();
         let session_id = uuid::Uuid::new_v4().to_string();
         let producer = Arc::new(ScreencastProducer::new(
-            session_id.clone(), "inc".into(), 1, 1, client,
-            "target".into(), TargetGeometry {
-                css_width: 1000.0, css_height: 800.0, offset_top: 0.0, scroll_x: 0.0,
-                scroll_y: 0.0, page_scale: 1.0, visual_offset_x: 0.0, visual_offset_y: 0.0, dpr: 1.0,
+            session_id.clone(),
+            "inc".into(),
+            1,
+            1,
+            client,
+            "target".into(),
+            TargetGeometry {
+                css_width: 1000.0,
+                css_height: 800.0,
+                offset_top: 0.0,
+                scroll_x: 0.0,
+                scroll_y: 0.0,
+                page_scale: 1.0,
+                visual_offset_x: 0.0,
+                visual_offset_y: 0.0,
+                dpr: 1.0,
             },
         ));
         producer.ensure_page_session().await.unwrap();
@@ -3335,29 +4403,53 @@ mod native_release {
             let hook = hook.clone();
             Box::pin(async move { hook.notify_one() })
         }));
-        let message = serde_json::to_string(&input(&token, 1, InputEvent::KeyDown {
-            key: "a".into(), code: "KeyA".into(), modifiers: 0,
-        })).unwrap();
+        let message = serde_json::to_string(&input(
+            &token,
+            1,
+            InputEvent::KeyDown {
+                key: "a".into(),
+                code: "KeyA".into(),
+                modifiers: 0,
+            },
+        ))
+        .unwrap();
         let task = {
             let manager = manager.clone();
             let session_id = session_id.clone();
             tokio::spawn(async move {
                 let context = ControlInputContext {
-                    input_manager: &manager, session_id: &session_id, viewer_id: "viewer-1",
-                    subscription_epoch: "sub", paired: true,
+                    input_manager: &manager,
+                    session_id: &session_id,
+                    viewer_id: "viewer-1",
+                    subscription_epoch: "sub",
+                    paired: true,
                 };
                 handle_control_text(&context, &message).await
             })
         };
-        let original = tokio::time::timeout(Duration::from_secs(2), down_rx.recv()).await.unwrap().unwrap();
+        let original = tokio::time::timeout(Duration::from_secs(2), down_rx.recv())
+            .await
+            .unwrap()
+            .unwrap();
         task.abort();
         assert!(task.await.is_err());
-        assert!(tokio::time::timeout(Duration::from_millis(100), up_rx.recv()).await.is_err(),
-            "cleanup must wait for the written command's outcome");
-        responses.send(json!({"id": original["id"], "result": {}})).unwrap();
-        let released = tokio::time::timeout(Duration::from_secs(2), up_rx.recv()).await.unwrap().unwrap();
+        assert!(
+            tokio::time::timeout(Duration::from_millis(100), up_rx.recv())
+                .await
+                .is_err(),
+            "cleanup must wait for the written command's outcome"
+        );
+        responses
+            .send(json!({"id": original["id"], "result": {}}))
+            .unwrap();
+        let released = tokio::time::timeout(Duration::from_secs(2), up_rx.recv())
+            .await
+            .unwrap()
+            .unwrap();
         assert_eq!(released["sessionId"], "ORIGINAL-PAGE-SESSION");
-        tokio::time::timeout(Duration::from_secs(2), notified.notified()).await.unwrap();
+        tokio::time::timeout(Duration::from_secs(2), notified.notified())
+            .await
+            .unwrap();
         assert!(manager.validate_lease(&token).await.is_err());
         GLOBAL_PRODUCERS.write().await.remove(&session_id);
     }
@@ -3373,7 +4465,9 @@ mod native_release {
             let manager = manager.clone();
             tokio::spawn(async move { manager.acquire_lease("viewer-1", "human").await })
         };
-        tokio::time::timeout(Duration::from_secs(2), native.blocked.notified()).await.unwrap();
+        tokio::time::timeout(Duration::from_secs(2), native.blocked.notified())
+            .await
+            .unwrap();
         let revoking = {
             let manager = manager.clone();
             tokio::spawn(async move { manager.revoke_lease().await })
@@ -3382,10 +4476,15 @@ mod native_release {
             while manager.validate_lease(&token).await.is_ok() {
                 tokio::task::yield_now().await;
             }
-        }).await.unwrap();
+        })
+        .await
+        .unwrap();
         native.block_input.store(false, Ordering::SeqCst);
         native.resume.notify_one();
-        assert!(matches!(acquiring.await.unwrap(), Err(InputError::GeometryUnavailable)));
+        assert!(matches!(
+            acquiring.await.unwrap(),
+            Err(InputError::GeometryUnavailable)
+        ));
         revoking.await.unwrap().unwrap();
         assert_released_exactly(&native, "revoke during reacquisition");
         assert!(manager.acquire_lease("successor", "human").await.is_ok());
@@ -3416,10 +4515,14 @@ mod native_release {
             while manager.validate_lease(&token).await.is_ok() {
                 tokio::task::yield_now().await;
             }
-        }).await.unwrap();
+        })
+        .await
+        .unwrap();
         task.abort();
         drop(gate);
-        tokio::time::timeout(Duration::from_secs(2), finished.notified()).await.unwrap();
+        tokio::time::timeout(Duration::from_secs(2), finished.notified())
+            .await
+            .unwrap();
         assert_released_exactly(&native, "cancelled revoke");
         assert_eq!(hook_count.load(Ordering::SeqCst), 1);
         assert!(manager.acquire_lease("successor", "human").await.is_ok());
@@ -3427,21 +4530,30 @@ mod native_release {
 
     #[tokio::test]
     async fn cancelled_inflight_keydown_fences_lease_and_releases_original_target() {
-        use dam_hopper_server::browser_host::control_input::{handle_control_text, ControlInputContext};
+        use dam_hopper_server::browser_host::control_input::{
+            handle_control_text, ControlInputContext,
+        };
         use dam_hopper_server::browser_host::media::{get_or_register_producer, GLOBAL_PRODUCERS};
         use dam_hopper_server::browser_host::screencast::ScreencastProducer;
 
         let native = mock_native().await;
         let session_id = uuid::Uuid::new_v4().to_string();
         let producer = Arc::new(ScreencastProducer::new(
-            session_id.clone(), "inc".into(), 1, 1, native.target.client.clone(),
-            "target".into(), native.target.geometry.clone(),
+            session_id.clone(),
+            "inc".into(),
+            1,
+            1,
+            native.target.client.clone(),
+            "target".into(),
+            native.target.geometry.clone(),
         ));
         producer.ensure_page_session().await.unwrap();
         get_or_register_producer(&session_id, producer.clone()).await;
         let manager = Arc::new(SessionInputManager::new());
         dam_hopper_server::api::browser_host::global_input_managers()
-            .write().await.insert(session_id.clone(), manager.clone());
+            .write()
+            .await
+            .insert(session_id.clone(), manager.clone());
         let (token, _) = manager.acquire_lease("viewer-1", "human").await.unwrap();
         let notified = Arc::new(tokio::sync::Notify::new());
         let hook = notified.clone();
@@ -3450,111 +4562,202 @@ mod native_release {
             Box::pin(async move { hook.notify_one() })
         }));
         native.block_input.store(true, Ordering::SeqCst);
-        let message = serde_json::to_string(&input(&token, 1, InputEvent::KeyDown {
-            key: "a".into(), code: "KeyA".into(), modifiers: 0,
-        })).unwrap();
+        let message = serde_json::to_string(&input(
+            &token,
+            1,
+            InputEvent::KeyDown {
+                key: "a".into(),
+                code: "KeyA".into(),
+                modifiers: 0,
+            },
+        ))
+        .unwrap();
         let task = {
             let manager = manager.clone();
             let session_id = session_id.clone();
             tokio::spawn(async move {
                 let context = ControlInputContext {
-                    input_manager: &manager, session_id: &session_id, viewer_id: "viewer-1",
-                    subscription_epoch: "sub", paired: true,
+                    input_manager: &manager,
+                    session_id: &session_id,
+                    viewer_id: "viewer-1",
+                    subscription_epoch: "sub",
+                    paired: true,
                 };
                 handle_control_text(&context, &message).await
             })
         };
-        tokio::time::timeout(Duration::from_secs(2), native.blocked.notified()).await.unwrap();
+        tokio::time::timeout(Duration::from_secs(2), native.blocked.notified())
+            .await
+            .unwrap();
         task.abort();
         assert!(task.await.is_err());
         let mut fence = tokio::spawn(async move { producer.begin_external_geometry_fence().await });
-        assert!(tokio::time::timeout(Duration::from_millis(100), &mut fence).await.is_err(),
-            "geometry fence must wait for original-target cleanup");
+        assert!(
+            tokio::time::timeout(Duration::from_millis(100), &mut fence)
+                .await
+                .is_err(),
+            "geometry fence must wait for original-target cleanup"
+        );
         native.block_input.store(false, Ordering::SeqCst);
         native.resume.notify_one();
-        tokio::time::timeout(Duration::from_secs(2), notified.notified()).await.unwrap();
-        tokio::time::timeout(Duration::from_secs(2), fence).await.unwrap().unwrap();
+        tokio::time::timeout(Duration::from_secs(2), notified.notified())
+            .await
+            .unwrap();
+        tokio::time::timeout(Duration::from_secs(2), fence)
+            .await
+            .unwrap()
+            .unwrap();
         assert!(manager.validate_lease(&token).await.is_err());
         assert!(manager.release_failure().await.is_none());
-        assert!(input_commands(&native).iter().any(|c| c["params"]["type"] == "keyUp" && c["sessionId"] == "ORIGINAL-PAGE-SESSION"));
+        assert!(input_commands(&native)
+            .iter()
+            .any(|c| c["params"]["type"] == "keyUp" && c["sessionId"] == "ORIGINAL-PAGE-SESSION"));
         GLOBAL_PRODUCERS.write().await.remove(&session_id);
         dam_hopper_server::api::browser_host::global_input_managers()
-            .write().await.remove(&session_id);
+            .write()
+            .await
+            .remove(&session_id);
     }
 
     #[tokio::test]
     async fn cancelled_control_handler_does_not_abandon_failed_dispatch_cleanup() {
-        use dam_hopper_server::browser_host::control_input::{handle_control_text, ControlInputContext, ControlInputOutcome};
+        use dam_hopper_server::browser_host::control_input::{
+            handle_control_text, ControlInputContext, ControlInputOutcome,
+        };
         use dam_hopper_server::browser_host::media::{get_or_register_producer, GLOBAL_PRODUCERS};
         use dam_hopper_server::browser_host::screencast::ScreencastProducer;
 
         let native = mock_native().await;
         let session_id = uuid::Uuid::new_v4().to_string();
         let producer = Arc::new(ScreencastProducer::new(
-            session_id.clone(), "inc".into(), 1, 1, native.target.client.clone(),
-            "target".into(), native.target.geometry.clone(),
+            session_id.clone(),
+            "inc".into(),
+            1,
+            1,
+            native.target.client.clone(),
+            "target".into(),
+            native.target.geometry.clone(),
         ));
         producer.ensure_page_session().await.unwrap();
         get_or_register_producer(&session_id, producer).await;
         let manager = Arc::new(SessionInputManager::new());
         let (token, _) = manager.acquire_lease("viewer-1", "human").await.unwrap();
         let context = ControlInputContext {
-            input_manager: &manager, session_id: &session_id, viewer_id: "viewer-1",
-            subscription_epoch: "sub", paired: true,
+            input_manager: &manager,
+            session_id: &session_id,
+            viewer_id: "viewer-1",
+            subscription_epoch: "sub",
+            paired: true,
         };
-        let down = input(&token, 1, InputEvent::KeyDown { key: "a".into(), code: "KeyA".into(), modifiers: 0 });
-        assert!(matches!(handle_control_text(&context, &serde_json::to_string(&down).unwrap()).await, ControlInputOutcome::Continue));
+        let down = input(
+            &token,
+            1,
+            InputEvent::KeyDown {
+                key: "a".into(),
+                code: "KeyA".into(),
+                modifiers: 0,
+            },
+        );
+        assert!(matches!(
+            handle_control_text(&context, &serde_json::to_string(&down).unwrap()).await,
+            ControlInputOutcome::Continue
+        ));
         native.fail_input.store(true, Ordering::SeqCst);
         native.block_after_failure.store(true, Ordering::SeqCst);
-        let up = serde_json::to_string(&input(&token, 2, InputEvent::KeyUp { key: "a".into(), code: "KeyA".into(), modifiers: 0 })).unwrap();
+        let up = serde_json::to_string(&input(
+            &token,
+            2,
+            InputEvent::KeyUp {
+                key: "a".into(),
+                code: "KeyA".into(),
+                modifiers: 0,
+            },
+        ))
+        .unwrap();
         let task = {
             let manager = manager.clone();
             let session_id = session_id.clone();
             tokio::spawn(async move {
                 let context = ControlInputContext {
-                    input_manager: &manager, session_id: &session_id, viewer_id: "viewer-1",
-                    subscription_epoch: "sub", paired: true,
+                    input_manager: &manager,
+                    session_id: &session_id,
+                    viewer_id: "viewer-1",
+                    subscription_epoch: "sub",
+                    paired: true,
                 };
                 handle_control_text(&context, &up).await
             })
         };
-        tokio::time::timeout(Duration::from_secs(2), native.blocked.notified()).await.unwrap();
+        tokio::time::timeout(Duration::from_secs(2), native.blocked.notified())
+            .await
+            .unwrap();
         task.abort();
         assert!(task.await.is_err());
         native.fail_input.store(false, Ordering::SeqCst);
         native.block_input.store(false, Ordering::SeqCst);
         native.resume.notify_one();
-        let gate = tokio::time::timeout(Duration::from_secs(2), manager.begin_dispatch(&token)).await.unwrap();
-        assert!(gate.is_none(), "failed lease must stay fenced after cleanup");
+        let gate = tokio::time::timeout(Duration::from_secs(2), manager.begin_dispatch(&token))
+            .await
+            .unwrap();
+        assert!(
+            gate.is_none(),
+            "failed lease must stay fenced after cleanup"
+        );
         assert!(manager.release_failure().await.is_none());
-        assert!(input_commands(&native).iter().filter(|c| c["params"]["type"] == "keyUp").count() >= 2);
+        assert!(
+            input_commands(&native)
+                .iter()
+                .filter(|c| c["params"]["type"] == "keyUp")
+                .count()
+                >= 2
+        );
         GLOBAL_PRODUCERS.write().await.remove(&session_id);
     }
 
     #[tokio::test]
     async fn cancelled_pointer_cancel_handler_finishes_native_button_release() {
-        use dam_hopper_server::browser_host::control_input::{handle_control_text, ControlInputContext, ControlInputOutcome};
+        use dam_hopper_server::browser_host::control_input::{
+            handle_control_text, ControlInputContext, ControlInputOutcome,
+        };
         use dam_hopper_server::browser_host::media::{get_or_register_producer, GLOBAL_PRODUCERS};
         use dam_hopper_server::browser_host::screencast::ScreencastProducer;
 
         let native = mock_native().await;
         let session_id = uuid::Uuid::new_v4().to_string();
         let producer = Arc::new(ScreencastProducer::new(
-            session_id.clone(), "inc".into(), 1, 1, native.target.client.clone(),
-            "target".into(), native.target.geometry.clone(),
+            session_id.clone(),
+            "inc".into(),
+            1,
+            1,
+            native.target.client.clone(),
+            "target".into(),
+            native.target.geometry.clone(),
         ));
         producer.ensure_page_session().await.unwrap();
         get_or_register_producer(&session_id, producer).await;
         let manager = Arc::new(SessionInputManager::new());
         let (token, _) = manager.acquire_lease("viewer-1", "human").await.unwrap();
         let context = ControlInputContext {
-            input_manager: &manager, session_id: &session_id, viewer_id: "viewer-1",
-            subscription_epoch: "sub", paired: true,
+            input_manager: &manager,
+            session_id: &session_id,
+            viewer_id: "viewer-1",
+            subscription_epoch: "sub",
+            paired: true,
         };
-        let down = input(&token, 1, InputEvent::PointerDown {
-            button: MouseButton::Left, u: 0.5, v: 0.5, modifiers: 0,
-        });
-        assert!(matches!(handle_control_text(&context, &serde_json::to_string(&down).unwrap()).await, ControlInputOutcome::Continue));
+        let down = input(
+            &token,
+            1,
+            InputEvent::PointerDown {
+                button: MouseButton::Left,
+                u: 0.5,
+                v: 0.5,
+                modifiers: 0,
+            },
+        );
+        assert!(matches!(
+            handle_control_text(&context, &serde_json::to_string(&down).unwrap()).await,
+            ControlInputOutcome::Continue
+        ));
         let finished = Arc::new(tokio::sync::Notify::new());
         let hook = finished.clone();
         manager.set_lease_end_hook(Arc::new(move |_| {
@@ -3568,20 +4771,33 @@ mod native_release {
             let session_id = session_id.clone();
             tokio::spawn(async move {
                 let context = ControlInputContext {
-                    input_manager: &manager, session_id: &session_id, viewer_id: "viewer-1",
-                    subscription_epoch: "sub", paired: true,
+                    input_manager: &manager,
+                    session_id: &session_id,
+                    viewer_id: "viewer-1",
+                    subscription_epoch: "sub",
+                    paired: true,
                 };
                 handle_control_text(&context, &cancel).await
             })
         };
-        tokio::time::timeout(Duration::from_secs(2), native.blocked.notified()).await.unwrap();
+        tokio::time::timeout(Duration::from_secs(2), native.blocked.notified())
+            .await
+            .unwrap();
         task.abort();
         assert!(task.await.is_err());
         native.block_input.store(false, Ordering::SeqCst);
         native.resume.notify_one();
-        tokio::time::timeout(Duration::from_secs(2), finished.notified()).await.unwrap();
+        tokio::time::timeout(Duration::from_secs(2), finished.notified())
+            .await
+            .unwrap();
         assert!(manager.validate_lease(&token).await.is_err());
-        assert_eq!(input_commands(&native).iter().filter(|c| c["params"]["type"] == "mouseReleased").count(), 1);
+        assert_eq!(
+            input_commands(&native)
+                .iter()
+                .filter(|c| c["params"]["type"] == "mouseReleased")
+                .count(),
+            1
+        );
         assert!(manager.release_failure().await.is_none());
         let token = tokio::time::timeout(Duration::from_secs(2), async {
             loop {
@@ -3591,17 +4807,28 @@ mod native_release {
                     Err(error) => panic!("unexpected acquisition error: {error:?}"),
                 }
             }
-        }).await.unwrap();
+        })
+        .await
+        .unwrap();
         let down_again = input(&token, 1, down.event.clone());
-        assert!(matches!(handle_control_text(&context, &serde_json::to_string(&down_again).unwrap()).await, ControlInputOutcome::Continue));
+        assert!(matches!(
+            handle_control_text(&context, &serde_json::to_string(&down_again).unwrap()).await,
+            ControlInputOutcome::Continue
+        ));
         native.fail_input.store(true, Ordering::SeqCst);
         let failed_cancel = input(&token, 2, InputEvent::PointerCancel);
-        assert!(matches!(handle_control_text(&context, &serde_json::to_string(&failed_cancel).unwrap()).await, ControlInputOutcome::ReleaseFailed(_)));
+        assert!(matches!(
+            handle_control_text(&context, &serde_json::to_string(&failed_cancel).unwrap()).await,
+            ControlInputOutcome::ReleaseFailed(_)
+        ));
         assert!(manager.validate_lease(&token).await.is_err());
         native.fail_input.store(false, Ordering::SeqCst);
         native.commands.lock().clear();
         manager.acquire_lease("viewer-2", "human").await.unwrap();
-        assert!(input_commands(&native).iter().any(|c| c["params"]["type"] == "mouseReleased" && c["sessionId"] == "ORIGINAL-PAGE-SESSION"));
+        assert!(input_commands(&native)
+            .iter()
+            .any(|c| c["params"]["type"] == "mouseReleased"
+                && c["sessionId"] == "ORIGINAL-PAGE-SESSION"));
         GLOBAL_PRODUCERS.write().await.remove(&session_id);
     }
 
@@ -3629,20 +4856,36 @@ mod native_release {
             let manager = manager.clone();
             tokio::spawn(async move { manager.acquire_lease("viewer-1", "human").await })
         };
-        tokio::time::timeout(Duration::from_secs(1), native.blocked.notified()).await.unwrap();
+        tokio::time::timeout(Duration::from_secs(1), native.blocked.notified())
+            .await
+            .unwrap();
         acquiring.abort();
         assert!(acquiring.await.unwrap_err().is_cancelled());
         native.block_input.store(false, Ordering::SeqCst);
         native.resume.notify_one();
         let gate = tokio::time::timeout(Duration::from_secs(2), manager.begin_dispatch(&old))
-            .await.unwrap().expect("predecessor lease must remain live");
+            .await
+            .unwrap()
+            .expect("predecessor lease must remain live");
         drop(gate);
         assert!(manager.release_failure().await.is_none());
         assert!(manager.validate_lease(&old).await.is_ok());
         assert_released_exactly(&native, "cancelled reacquisition");
         let commands = input_commands(&native);
-        assert_eq!(commands.iter().filter(|c| c["params"]["type"] == "mouseReleased").count(), 1);
-        assert_eq!(commands.iter().filter(|c| c["params"]["type"] == "keyUp").count(), 1);
+        assert_eq!(
+            commands
+                .iter()
+                .filter(|c| c["params"]["type"] == "mouseReleased")
+                .count(),
+            1
+        );
+        assert_eq!(
+            commands
+                .iter()
+                .filter(|c| c["params"]["type"] == "keyUp")
+                .count(),
+            1
+        );
     }
 
     #[tokio::test]
@@ -3663,7 +4906,9 @@ mod native_release {
             let token = token.clone();
             tokio::spawn(async move { manager.release_lease(&token).await })
         };
-        tokio::time::timeout(Duration::from_secs(2), native.blocked.notified()).await.unwrap();
+        tokio::time::timeout(Duration::from_secs(2), native.blocked.notified())
+            .await
+            .unwrap();
         releasing.abort();
         assert!(releasing.await.unwrap_err().is_cancelled());
         assert!(manager.validate_lease(&token).await.is_err());
@@ -3671,11 +4916,21 @@ mod native_release {
             let manager = manager.clone();
             tokio::spawn(async move { manager.acquire_lease("viewer-2", "human").await })
         };
-        assert!(tokio::time::timeout(Duration::from_millis(100), &mut successor).await.is_err());
+        assert!(
+            tokio::time::timeout(Duration::from_millis(100), &mut successor)
+                .await
+                .is_err()
+        );
         native.block_input.store(false, Ordering::SeqCst);
         native.resume.notify_one();
-        tokio::time::timeout(Duration::from_secs(2), notified.notified()).await.unwrap();
-        tokio::time::timeout(Duration::from_secs(2), successor).await.unwrap().unwrap().unwrap();
+        tokio::time::timeout(Duration::from_secs(2), notified.notified())
+            .await
+            .unwrap();
+        tokio::time::timeout(Duration::from_secs(2), successor)
+            .await
+            .unwrap()
+            .unwrap()
+            .unwrap();
         assert_released_exactly(&native, "cancelled explicit release");
     }
 
@@ -3695,12 +4950,19 @@ mod native_release {
             let manager = manager.clone();
             tokio::spawn(async move { manager.acquire_lease("viewer-2", "human").await })
         };
-        tokio::time::timeout(Duration::from_secs(2), native.blocked.notified()).await.unwrap();
+        tokio::time::timeout(Duration::from_secs(2), native.blocked.notified())
+            .await
+            .unwrap();
         acquiring.abort();
         assert!(acquiring.await.unwrap_err().is_cancelled());
         native.block_input.store(false, Ordering::SeqCst);
         native.resume.notify_one();
-        assert!(tokio::time::timeout(Duration::from_secs(2), manager.begin_dispatch(&old)).await.unwrap().is_none());
+        assert!(
+            tokio::time::timeout(Duration::from_secs(2), manager.begin_dispatch(&old))
+                .await
+                .unwrap()
+                .is_none()
+        );
         assert!(manager.release_failure().await.is_none());
         assert!(!manager.is_lease_holder("viewer-2").await);
         assert_released_exactly(&native, "cancelled acquisition without predecessor");
@@ -3710,11 +4972,35 @@ mod native_release {
     async fn lease_cannot_be_used_by_a_foreign_viewer() {
         let manager = SessionInputManager::new();
         let (token, _) = manager.acquire_lease("viewer-a", "human").await.unwrap();
-        let msg = input(&token, 1, InputEvent::KeyDown { key: "a".into(), code: "KeyA".into(), modifiers: 0 });
-        assert_eq!(manager.enqueue_input_for_viewer("viewer-b", msg.clone()).await.unwrap_err(), InputError::NotLeaseHolder);
-        assert!(manager.drain_inputs().await.is_empty(), "foreign viewer enqueued input");
-        assert!(manager.enqueue_input_for_viewer("viewer-a", msg).await.unwrap().is_some());
-        assert!(manager.is_lease_holder("viewer-a").await, "a rejected foreign viewer must not revoke the lease");
+        let msg = input(
+            &token,
+            1,
+            InputEvent::KeyDown {
+                key: "a".into(),
+                code: "KeyA".into(),
+                modifiers: 0,
+            },
+        );
+        assert_eq!(
+            manager
+                .enqueue_input_for_viewer("viewer-b", msg.clone())
+                .await
+                .unwrap_err(),
+            InputError::NotLeaseHolder
+        );
+        assert!(
+            manager.drain_inputs().await.is_empty(),
+            "foreign viewer enqueued input"
+        );
+        assert!(manager
+            .enqueue_input_for_viewer("viewer-a", msg)
+            .await
+            .unwrap()
+            .is_some());
+        assert!(
+            manager.is_lease_holder("viewer-a").await,
+            "a rejected foreign viewer must not revoke the lease"
+        );
     }
 
     #[tokio::test]
@@ -3723,15 +5009,23 @@ mod native_release {
         global_session_registry().reset_for_test().await;
         let tmp = tempdir().unwrap();
         let (auth_service, token) = make_user_token("release-failure-user", UserRole::Admin, true);
-        let state = create_test_state(tmp.path().to_path_buf(), false).with_auth_service(Arc::new(auth_service));
+        let state = create_test_state(tmp.path().to_path_buf(), false)
+            .with_auth_service(Arc::new(auth_service));
         let app = build_router_with_origins(state, vec![]);
         let (dto, _) = global_session_registry()
             .insert_running_for_test(
-                "release-failure-user", false, "inc-1", 1,
+                "release-failure-user",
+                false,
+                "inc-1",
+                1,
                 &CreateSessionRequest {
                     creation_key: uuid::Uuid::new_v4().to_string(),
                     url: "about:blank".to_string(),
-                    viewport: ViewportRequest { width: 1280, height: 900, dpr: 1.0 },
+                    viewport: ViewportRequest {
+                        width: 1280,
+                        height: 900,
+                        dpr: 1.0,
+                    },
                 },
                 &[],
             )
@@ -3745,22 +5039,47 @@ mod native_release {
 
         native.fail_input.store(true, Ordering::SeqCst);
         let uri = format!("/api/browser/sessions/{session_id}/control/release");
-        let (status, body) = send_json(&app, "POST", &uri, &token, json!({ "leaseToken": lease })).await;
-        assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE, "failed release must not be reported as released: {body}");
+        let (status, body) =
+            send_json(&app, "POST", &uri, &token, json!({ "leaseToken": lease })).await;
+        assert_eq!(
+            status,
+            StatusCode::SERVICE_UNAVAILABLE,
+            "failed release must not be reported as released: {body}"
+        );
         assert_ne!(body["status"], "released");
-        assert!(manager.release_failure().await.is_some(), "input must be marked unavailable");
+        assert!(
+            manager.release_failure().await.is_some(),
+            "input must be marked unavailable"
+        );
 
         // A new lease is refused while native input is still held ...
         let acquire = format!("/api/browser/sessions/{session_id}/control/acquire");
-        let (status, _) = send_json(&app, "POST", &acquire, &token, json!({ "viewerId": "viewer-2", "holderKind": "human" })).await;
+        let (status, _) = send_json(
+            &app,
+            "POST",
+            &acquire,
+            &token,
+            json!({ "viewerId": "viewer-2", "holderKind": "human" }),
+        )
+        .await;
         assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
 
         // ... and the retry succeeds once the browser accepts the releases.
         native.fail_input.store(false, Ordering::SeqCst);
-        let (status, _) = send_json(&app, "POST", &acquire, &token, json!({ "viewerId": "viewer-2", "holderKind": "human" })).await;
+        let (status, _) = send_json(
+            &app,
+            "POST",
+            &acquire,
+            &token,
+            json!({ "viewerId": "viewer-2", "holderKind": "human" }),
+        )
+        .await;
         assert_eq!(status, StatusCode::OK);
         assert!(manager.release_failure().await.is_none());
-        let key_ups = input_commands(&native).iter().filter(|c| c["params"]["type"] == "keyUp").count();
+        let key_ups = input_commands(&native)
+            .iter()
+            .filter(|c| c["params"]["type"] == "keyUp")
+            .count();
         assert!(key_ups >= 1, "retry released the key");
     }
 }
@@ -3800,7 +5119,9 @@ mod selected_text_revalidation {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let port = listener.local_addr().unwrap().port();
         tokio::spawn(async move {
-            let Ok((stream, _)) = listener.accept().await else { return };
+            let Ok((stream, _)) = listener.accept().await else {
+                return;
+            };
             let mut ws = tokio_tungstenite::accept_async(stream).await.unwrap();
             while let Some(Ok(Message::Text(text))) = ws.next().await {
                 let cmd: Value = serde_json::from_str(&text).unwrap();
@@ -3820,7 +5141,11 @@ mod selected_text_revalidation {
                 if let Some(s) = sid {
                     resp.as_object_mut().unwrap().insert("sessionId".into(), s);
                 }
-                if ws.send(Message::Text(resp.to_string().into())).await.is_err() {
+                if ws
+                    .send(Message::Text(resp.to_string().into()))
+                    .await
+                    .is_err()
+                {
                     break;
                 }
             }
@@ -3838,7 +5163,11 @@ mod selected_text_revalidation {
                 &CreateSessionRequest {
                     creation_key: uuid::Uuid::new_v4().to_string(),
                     url: "http://example.com".to_string(),
-                    viewport: ViewportRequest { width: 1280, height: 900, dpr: 1.0 },
+                    viewport: ViewportRequest {
+                        width: 1280,
+                        height: 900,
+                        dpr: 1.0,
+                    },
                 },
                 &[],
             )
@@ -3853,8 +5182,14 @@ mod selected_text_revalidation {
             client,
             "target-reval".to_string(),
             TargetGeometry {
-                css_width: 1280.0, css_height: 900.0, offset_top: 0.0, scroll_x: 0.0,
-                scroll_y: 0.0, page_scale: 1.0, visual_offset_x: 0.0, visual_offset_y: 0.0,
+                css_width: 1280.0,
+                css_height: 900.0,
+                offset_top: 0.0,
+                scroll_x: 0.0,
+                scroll_y: 0.0,
+                page_scale: 1.0,
+                visual_offset_x: 0.0,
+                visual_offset_y: 0.0,
                 dpr: 1.0,
             },
         ));
@@ -3865,7 +5200,15 @@ mod selected_text_revalidation {
         let (lease_token, _) = input_mgr.acquire_lease("viewer-1", "human").await.unwrap();
         input_mgr.set_selected_text("previous-cached").await;
 
-        (tmp, app, token, session_id, lease_token, eval_entered, eval_release)
+        (
+            tmp,
+            app,
+            token,
+            session_id,
+            lease_token,
+            eval_entered,
+            eval_release,
+        )
     }
 
     #[tokio::test]
@@ -3891,13 +5234,18 @@ mod selected_text_revalidation {
         let resp = pending.await.unwrap();
         assert_eq!(resp.status(), StatusCode::FORBIDDEN);
         let body: Value = serde_json::from_slice(
-            &axum::body::to_bytes(resp.into_body(), 1024 * 1024).await.unwrap(),
+            &axum::body::to_bytes(resp.into_body(), 1024 * 1024)
+                .await
+                .unwrap(),
         )
         .unwrap();
         assert_ne!(body["text"], "late-secret-selection");
         // Cache must not be overwritten with the post-revocation eval result.
         let (new_lease, _) = input_mgr.acquire_lease("viewer-2", "human").await.unwrap();
-        assert_eq!(input_mgr.get_selected_text(&new_lease).await.unwrap(), "previous-cached");
+        assert_eq!(
+            input_mgr.get_selected_text(&new_lease).await.unwrap(),
+            "previous-cached"
+        );
     }
 
     #[tokio::test]
@@ -3925,12 +5273,17 @@ mod selected_text_revalidation {
         let resp = pending.await.unwrap();
         assert_eq!(resp.status(), StatusCode::CONFLICT);
         let body: Value = serde_json::from_slice(
-            &axum::body::to_bytes(resp.into_body(), 1024 * 1024).await.unwrap(),
+            &axum::body::to_bytes(resp.into_body(), 1024 * 1024)
+                .await
+                .unwrap(),
         )
         .unwrap();
         assert_eq!(body["kind"], "sessionConflict");
         assert_ne!(body["text"], "late-secret-selection");
         let input_mgr = get_or_create_input_manager(&session_id).await;
-        assert_eq!(input_mgr.get_selected_text(&lease_token).await.unwrap(), "previous-cached");
+        assert_eq!(
+            input_mgr.get_selected_text(&lease_token).await.unwrap(),
+            "previous-cached"
+        );
     }
 }
