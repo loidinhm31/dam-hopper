@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { AlertCircle, Upload } from "lucide-react";
 import { GitLogTree } from "@/components/organisms/GitLogTree.js";
 import { CommitDetailsPanel } from "@/components/organisms/CommitDetailsPanel.js";
-import { useEditorStore } from "@/stores/editor.js";
 import { cn } from "@/lib/utils.js";
 import { isGitUnavailableError, normalizeProjectTarget } from "@/api/client.js";
 import type { DiffFileEntry, VcsRoot, ProjectTargetRef } from "@/api/client.js";
@@ -41,6 +40,7 @@ export interface WorkspaceGitPanelProps {
   project: string;
   target?: ProjectTargetRef;
   available?: boolean;
+  onOpenCommitDiff: (file: DiffFileEntry, commitHash: string, rootId: string) => void;
   revealRequest?: GitCommitRevealRequest | null;
   onRevealRequestConsumed?: (nonce: number) => void;
 }
@@ -91,6 +91,7 @@ export function WorkspaceGitPanel({
   project,
   target,
   available = true,
+  onOpenCommitDiff,
   revealRequest,
   onRevealRequestConsumed,
 }: WorkspaceGitPanelProps) {
@@ -101,7 +102,6 @@ export function WorkspaceGitPanel({
 
   const connectionSnapshot = useConnectionSnapshot(targetRef.profileId ?? "");
   const historyView = useGitHistoryView(targetRef, { available });
-  const openDiff = useEditorStore((s) => s.openDiff);
   const [inspectionState, setInspectionState] =
     useState<InspectionState | null>(null);
   const lastConsumedNonceRef = useRef<number | null>(null);
@@ -246,16 +246,7 @@ export function WorkspaceGitPanel({
   };
 
   const handleGitFileDoubleClick = (file: DiffFileEntry) => {
-    if (activeHash) {
-      openDiff(
-        targetRef,
-        projectRelativePathForRoot(activeRootId, file.path),
-        file.status,
-        file.additions,
-        file.deletions,
-        activeHash,
-      );
-    }
+    if (activeHash) onOpenCommitDiff(file, activeHash, activeRootId);
   };
 
   const handleDropCommitConfirm = async () => {

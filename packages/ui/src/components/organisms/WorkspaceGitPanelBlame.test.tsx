@@ -4,12 +4,12 @@ import { createRoot, type Root } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resetGitHistoryStore } from "@/stores/git-history.js";
-import { useEditorStore } from "@/stores/editor.js";
+import { gitQueryKey } from "@/api/queries.js";
 import {
   installSquashFixture,
   type SquashFixture,
 } from "@/test-fixtures/git-squash.js";
-import { WorkspaceGitPanel } from "./WorkspaceGitPanel.js";
+import { WorkspaceGitPanel, type WorkspaceGitPanelProps } from "./WorkspaceGitPanel.js";
 import type { GitCommitRevealRequest } from "@/lib/git-commit-reveal.js";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -23,6 +23,7 @@ async function renderPanel(props: {
   revealRequest?: GitCommitRevealRequest | null;
   onRevealRequestConsumed?: (nonce: number) => void;
   target?: ProjectTargetRef;
+  onOpenCommitDiff?: WorkspaceGitPanelProps["onOpenCommitDiff"];
 }) {
   await act(async () => {
     root.render(
@@ -33,6 +34,7 @@ async function renderPanel(props: {
           project: fixture.target.project,
           target: props.target ?? fixture.target,
           available: true,
+          onOpenCommitDiff: props.onOpenCommitDiff ?? vi.fn(),
           revealRequest: props.revealRequest,
           onRevealRequestConsumed: props.onRevealRequestConsumed,
         }),
@@ -233,59 +235,38 @@ describe("WorkspaceGitPanel Git blame reveal & inspection mode", () => {
     ).toBeNull();
   });
 
-  it("calls openDiff with the inspected hash when double-clicking a file in inspect mode", async () => {
-    const openDiffSpy = vi.fn();
-    useEditorStore.setState({ openDiff: openDiffSpy });
-
-    const inspectedHash = "6666666666666666666666666666666666666666";
+  it("opens the inspected commit's file from its nested Git root", async () => {
+    const onOpenCommitDiff = vi.fn();
+    const inspectedHash = "6".repeat(40);
+    const rootId = "nested/history";
     const revealRequest: GitCommitRevealRequest = {
       nonce: 106,
       owner: { profileId: fixture.target.profileId, generation: 1 },
       target: fixture.target,
-      rootId: ".",
+      rootId,
       hash: inspectedHash,
     };
-
-    await renderPanel({
-      revealRequest,
-    });
-
-    // Mock query client returning commit files for inspectedHash
+    const file = {
+      path: "src/file.ts",
+      status: "modified",
+      additions: 5,
+      deletions: 2,
+    };
     qc.setQueryData(
-      ["git-commit-files", fixture.target, ".", inspectedHash],
-      [
-        {
-          path: "src/file.ts",
-          status: "modified",
-          additions: 5,
-          deletions: 2,
-        },
-      ],
+      gitQueryKey("git-commit-files", fixture.target, rootId, inspectedHash),
+      [file],
     );
 
-    // Re-render to observe query data
-    await renderPanel({ revealRequest });
+    await renderPanel({ revealRequest, onOpenCommitDiff });
 
-    const fileRow = Array.from(
-      container.querySelectorAll<HTMLElement>("div"),
-    ).find((el) => el.textContent?.includes("src/file.ts"));
-
-    if (fileRow) {
-      await act(async () => {
-        fileRow.dispatchEvent(
-          new MouseEvent("dblclick", { bubbles: true, cancelable: true }),
-        );
-      });
-
-      expect(openDiffSpy).toHaveBeenCalledWith(
-        expect.objectContaining({ project: fixture.target.project }),
-        "src/file.ts",
-        "modified",
-        5,
-        2,
-        inspectedHash,
-      );
-    }
+    const fileRow = container.querySelector(
+      '[title="Double-click to see historical diff"]',
+    );
+    expect(fileRow?.textContent).toContain(file.path);
+    await act(async () => {
+      fileRow!.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+    });
+    expect(onOpenCommitDiff).toHaveBeenCalledWith(file, inspectedHash, rootId);
   });
 
   it("ignores revealRequest with mismatched target profileId", async () => {

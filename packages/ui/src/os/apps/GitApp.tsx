@@ -4,6 +4,7 @@ import { useWindowOwner } from "../window-context.js";
 import { WorkspaceGitPanel } from "@/components/organisms/WorkspaceGitPanel.js";
 import { dispatchIntent, createIntent } from "../intents.js";
 import { normalizeProjectTarget } from "@/api/client.js";
+import type { DiffFileEntry } from "@/api/client.js";
 
 export interface GitAppProps {
   window: OsWindow;
@@ -23,6 +24,31 @@ export function GitApp({ window }: GitAppProps) {
         worktreePath: worktreeId,
       }),
     [profileId, project, worktreeId],
+  );
+
+  const handleOpenCommitDiff = useCallback(
+    (file: DiffFileEntry, commitHash: string, gitRootId: string) => {
+      void dispatchIntent(
+        createIntent(
+          "file:open",
+          {
+            profileId,
+            generation: owner.generation,
+            projectId: target.project,
+            worktreeId: target.worktreePath,
+            filePath: gitRootId === "." ? file.path : `${gitRootId}/${file.path}`,
+            isDiff: true,
+            commitHash,
+            gitRootId,
+            fileStatus: file.status,
+            additions: file.additions,
+            deletions: file.deletions,
+          },
+          window.id,
+        ),
+      );
+    },
+    [profileId, owner.generation, target, window.id],
   );
 
   const handleOpenTerminal = useCallback(() => {
@@ -75,6 +101,7 @@ export function GitApp({ window }: GitAppProps) {
           project={project}
           target={target}
           available={true}
+          onOpenCommitDiff={handleOpenCommitDiff}
         />
       </div>
     </div>
