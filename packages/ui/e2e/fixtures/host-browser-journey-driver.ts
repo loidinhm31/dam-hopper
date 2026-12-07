@@ -172,24 +172,47 @@ export function isDestroyedContextError(error: unknown): boolean {
   return error instanceof Error && /Execution context was destroyed/.test(error.message);
 }
 
+export interface ClickRemoteElementOptions {
+  /**
+   * Exact expected remote URL when the click triggers a document navigation.
+   * Document replacement clears the ephemeral mousedown flag on the prior window, so
+   * navigating clicks must terminate retries using the committed target URL instead.
+   */
+  expectedUrl?: string;
+}
+
 /**
  * Click through the streamed canvas, not by driving the remote page directly.
  *
  * Viewer input is fenced (display-only) while the stream's frames are input-untrusted, e.g.
  * while the producer re-establishes the native viewport after startup or a document navigation.
  * A press during that window is dropped, so the native click is retried until the remote page
- * actually receives a mousedown.
+ * actually receives a mousedown (or, for navigating clicks, reaches `expectedUrl`).
  */
-export async function clickRemoteElement(page: Page, view: BrowserJourneyView, selector: string) {
+export async function clickRemoteElement(
+  page: Page,
+  view: BrowserJourneyView,
+  selector: string,
+  options?: ClickRemoteElementOptions,
+) {
+  const expectedUrl = options?.expectedUrl;
+  if (expectedUrl !== undefined) {
+    expect(view.remote.url()).not.toBe(expectedUrl);
+  }
   await expect(async () => {
-    await view.remote.evaluate(() => {
-      const w = window as unknown as { __dhRemoteMouseDown?: boolean; __dhRemoteMouseDownArmed?: boolean };
-      w.__dhRemoteMouseDown = false;
-      if (!w.__dhRemoteMouseDownArmed) {
-        w.__dhRemoteMouseDownArmed = true;
-        addEventListener("mousedown", () => { w.__dhRemoteMouseDown = true; }, true);
-      }
-    });
+    if (expectedUrl !== undefined && view.remote.url() === expectedUrl) {
+      return;
+    }
+    if (expectedUrl === undefined) {
+      await view.remote.evaluate(() => {
+        const w = window as unknown as { __dhRemoteMouseDown?: boolean; __dhRemoteMouseDownArmed?: boolean };
+        w.__dhRemoteMouseDown = false;
+        if (!w.__dhRemoteMouseDownArmed) {
+          w.__dhRemoteMouseDownArmed = true;
+          addEventListener("mousedown", () => { w.__dhRemoteMouseDown = true; }, true);
+        }
+      });
+    }
     const viewport = await view.remote.evaluate(() => ({ width: innerWidth, height: innerHeight }));
     const target = await view.remote.locator(selector).boundingBox();
     const canvas = await view.canvas.boundingBox();
@@ -200,6 +223,10 @@ export async function clickRemoteElement(page: Page, view: BrowserJourneyView, s
       canvas!.x + (canvas!.width - viewport.width * scale) / 2 + (target!.x + target!.width / 2) * scale,
       canvas!.y + (canvas!.height - viewport.height * scale) / 2 + (target!.y + target!.height / 2) * scale,
     );
+    if (expectedUrl !== undefined) {
+      await expect.poll(() => view.remote.url() === expectedUrl, { timeout: 1_500 }).toBe(true);
+      return;
+    }
     await expect.poll(() => view.remote.evaluate(() =>
       (window as unknown as { __dhRemoteMouseDown?: boolean }).__dhRemoteMouseDown === true)
       .catch((error: unknown) => {

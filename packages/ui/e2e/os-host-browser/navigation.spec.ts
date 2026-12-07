@@ -67,10 +67,11 @@ test.describe("Browser Preview application navigation and worker lifecycle", () 
       await expectFreshFrameAck(evidence);
       await captureApplicationCheckpoint(page, { caseDir, checkpointName: "typed" });
 
+      const expectedPageBUrl = `http://127.0.0.1:${host.targetPort}/journey?page=b`;
       const sessionGetsBeforeNativeLink = evidence.sessionGets.length;
-      await clickRemoteElement(page, view, "#journey-link");
+      await clickRemoteElement(page, view, "#journey-link", { expectedUrl: expectedPageBUrl });
       await expect(view.remote.locator("#journey-page")).toHaveText("Page b");
-      await expect(address).toHaveValue(`http://127.0.0.1:${host.targetPort}/journey?page=b`);
+      await expect(address).toHaveValue(expectedPageBUrl);
       await expectWorkerPolicy(view);
       await expect.poll(() => evidence.snapshots.some(snapshot =>
         snapshot.browserSessionId === view.sessionId && snapshot.url.endsWith("page=b"))).toBe(true);
