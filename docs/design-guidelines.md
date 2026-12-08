@@ -95,21 +95,24 @@ All iconography uses the Lucide React suite with consistent stroke weight (`1.5p
 | **Profile** | Server Selector | `Server` (14px) | Displays active server profile name; opens `ServerProfilesDialog` / `ServerSettingsDialog`. |
 | **Desktops** | Desktop Switcher | Custom Pill | Virtual desktop tabs with active highlight, inline double-click / `Enter` renaming, and context menu. |
 | **Search** | Command Palette | `Search` (14px) | Quick search trigger displaying `"Search commands, agents…"` with `Ctrl+Alt+K` kbd indicator. |
-| **Hardware** | Monitor Tray | `MonitorTray` | Live CPU (`C:`), Memory (`M:`), and Battery (`B:`) hardware telemetry. |
+| **Hardware** | Monitor Tray | `MonitorTray` | Quick-check mini-bar meters for CPU (`C`), memory (`M`), temperature (`T`), disk (`D`), and battery (`B`). |
 | **Alerts** | Notification Center | `Bell` (16px) | Unread activity/system alert counter with notification bell and popover. |
 | **Privacy** | Screen Lock | `Lock` (16px) | Triggers instant screen lock when PIN is set, or opens `PinSetupDialog` if unconfigured. |
 
-### 3.3 System Monitor Tray & Battery Telemetry
+### 3.3 System Monitor Tray & Quick-Check Meters
 
-The `MonitorTray` component displays concise host health metrics in monospace text:
-- **CPU & Memory:** `C: 14%` and `M: 42%` styled in muted labels and high-contrast numerical values.
-- **Battery Meter (`B:` / `BAT`):** Rendered visually as `B: <value>%` (matching `C:` and `M:`) and labeled `BAT` in accessible titles/aria-labels. Rendered only when host reports valid battery hardware (`count > 0` integer, state `available` or `stale`, capacity percentage $0 \le \text{bat} \le 100$).
-  - **Charging State:** Renders a warning-colored lightning bolt icon (`os-monitor-tray-battery-charging`) beside the percentage.
+The `MonitorTray` (`packages/ui/src/os/MonitorTray.tsx`) shows five mini-bar meters in monospace text. Each meter is a short label and value above a 2px fill bar, built by `lib/host-quick-check-metrics.ts` and `molecules/HostQuickCheckMeter.tsx`:
+- **Order & Values:** `C 14%` (CPU), `M 42%` (memory), `T 61°C` (hottest sensor; hidden without sensors), `D 72%` (pinned disk, or the default disk with no pin; `—` with `<mount> missing` when the pinned mount is absent), and `B 85%` (battery). Labels are muted; values take the tone color.
+- **Narrow Widths:** TEMP and DISK collapse below the `lg` breakpoint unless they are warning or danger.
+- **System Monitor Strip:** `HostQuickCheckStrip` in the System Monitor window shows the same metrics as tiles with a detail line (e.g. `DISK · /mount`) for the selected host.
+- **Battery (`B` / `BAT`):** Rendered only when host reports valid battery hardware (`count > 0` integer, state `available` or `stale`, capacity percentage $0 \le \text{bat} \le 100$). `BAT` appears in accessible titles and aria-labels.
+  - **Charging State:** Renders a warning-colored `⚡` (`data-charging="true"`) before the value; `(Charging)` or `(Full)` is added to the title and aria-label.
   - **Threshold Colors:**
     - $< 20\%$: Danger bold (`text-[var(--color-danger)] font-bold`).
     - $< 30\%$: Warning bold (`text-[var(--color-warning)] font-bold`).
     - $\ge 30\%$: Standard text color (`text-[var(--color-text)]`).
-  - **Stale State:** Muted at 60% opacity (`data-stale="true"`) when telemetry lease is stale.
+  - **Stale State:** Muted at 60% opacity (`data-stale="true"`) when the host entry is stale (`stale`, `stale-refreshing`, or `refresh-error` status). The tray's `Stale` status word covers stale hosts; strip tiles add `(Stale)` to their labels.
+- **Cognito Privacy Mode:** The tray shows `PROTECTED` with no metric values; the strip shows `Protected`.
 
 ### 3.4 Cognito Privacy Mode Masking
 

@@ -54,6 +54,8 @@ import { logger } from "@dam-hopper/shared/logger";
 import { useHostResourceAlertPresentationStore } from "@/hooks/use-host-resource-alert-presentation.js";
 import { useCognitoModeStore } from "@/stores/cognito-mode.js";
 import { HostResourceFleetDeck } from "@/components/organisms/HostResourceFleetDeck.js";
+import { HostQuickCheckStrip } from "@/components/organisms/HostQuickCheckStrip.js";
+import { isHostEntryStale } from "@/lib/host-quick-check-metrics.js";
 import { HostResourceGlance } from "@/components/organisms/HostResourceGlance.js";
 import { HostResourceDiagnosis } from "@/components/organisms/HostResourceDiagnosis.js";
 import { HostIdleSuspendStatus } from "@/components/organisms/HostIdleSuspendStatus.js";
@@ -300,6 +302,7 @@ export function SystemMonitorApp({ window }: SystemMonitorAppProps) {
 
   const isSelectedConnected = selectedEntry ? selectedEntry.connected : false;
   const isSelectedStale = isSelectedConnected ? (selectedEntry?.isStale ?? false) : false;
+  const isQuickCheckStale = isHostEntryStale(selectedEntry);
 
   // Host detail telemetry and storage config hooks for selected profile
   const hostSnapshot = useHostResourceSnapshot(
@@ -316,9 +319,12 @@ export function SystemMonitorApp({ window }: SystemMonitorAppProps) {
     selectedEntry?.owner,
   );
 
-  const { data: globalConfig } = useGlobalConfig(selectedEntry?.owner);
+  const { data: globalConfig, isError: isGlobalConfigError } = useGlobalConfig(
+    selectedEntry?.owner,
+  );
   const updateUiConfig = useUpdateUiConfig(selectedEntry?.owner);
   const uiConfig = withUiConfigDefaults(globalConfig?.ui);
+  const isPinnedMountPending = globalConfig === undefined && !isGlobalConfigError;
 
   // Project statistics
   const totalProjects = allProjects.length;
@@ -695,16 +701,26 @@ export function SystemMonitorApp({ window }: SystemMonitorAppProps) {
               <div className="flex items-center justify-between px-3 py-1.5 rounded bg-[var(--color-surface-2)] border border-[var(--color-border)] text-[11px]">
                 <span className="flex items-center gap-1.5 font-mono">
                   <span
-                    className={`h-2 w-2 rounded-full ${isSelectedStale ? "bg-yellow-500" : "bg-emerald-500"}`}
+                    className={`h-2 w-2 rounded-full ${isQuickCheckStale ? "bg-yellow-500" : "bg-emerald-500"}`}
                   />
                   <span>
-                    Status: {selectedEntry.status?.label ?? (isSelectedStale ? "SSE Stale (Fallback)" : "SSE Live Streaming")}
+                    Status: {selectedEntry.status?.label ?? (isQuickCheckStale ? "SSE Stale (Fallback)" : "SSE Live Streaming")}
                   </span>
                 </span>
                 <span className="text-[var(--color-text-muted)]">
                   Gen: {selectedEntry.owner.generation}
                 </span>
               </div>
+
+              {/* Host Quick Check Strip */}
+              <HostQuickCheckStrip
+                metrics={hostMetrics.data}
+                snapshot={hostSnapshot.data}
+                pinnedMount={uiConfig.hostResourcePinnedMount}
+                pinnedMountPending={isPinnedMountPending}
+                stale={isQuickCheckStale}
+                protected={cognitoActive}
+              />
 
               {/* Host Resource Glance */}
               <div className="rounded border border-[var(--color-border)] bg-[var(--color-surface)] p-3 space-y-2">
