@@ -82,6 +82,9 @@ export interface IntentPayloadMap {
     mode?: "float";
     isDiff?: boolean;
     fileStatus?: string;
+    commitHash?: string;
+    additions?: number;
+    deletions?: number;
     diffPath?: string;
     gitRootId?: string;
   };

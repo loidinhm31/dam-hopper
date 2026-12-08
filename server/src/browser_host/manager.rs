@@ -1905,9 +1905,8 @@ impl NativeControl {
             .send_command("Browser.getVersion", None, None)
             .await
             .ok();
-        let params =
-            super::stealth::ChromeIdentity::from_get_version(version.as_ref())
-                .user_agent_override_params();
+        let params = super::stealth::ChromeIdentity::from_get_version(version.as_ref())
+            .user_agent_override_params();
         if version.is_some() {
             *self.cached_ua_params.lock().await = Some(params.clone());
         }
@@ -2463,6 +2462,10 @@ struct ObserverState {
     pending_child_resumes: HashMap<String, PendingChildResume>,
     child_target_ids: HashMap<String, String>,
     child_frame_roots: HashMap<String, ChildFrameAttachment>,
+    /// Newly-seeded OOPIFs whose parent's local-to-remote `Page.frameDetached(reason: "swap")`
+    /// has not arrived yet; consumed once on that swap detach so late `swap` delivery cannot
+    /// retire the replacement child it created.
+    awaiting_parent_swap: HashSet<String>,
     owners: HashMap<String, FrameOwner>,
     pending_frames: HashMap<usize, PendingFrameTree>,
     /// One bounded, coalesced retry intent per session; intent grants no ownership.
@@ -2612,9 +2615,7 @@ fn parent_has_active_or_pending_frame_tree(
         }
         if state.frame_sessions.contains(current)
             || state.pending_frames.values().any(|pending| {
-                pending.session_id == current
-                    && pending.owner == *owner
-                    && pending.token == token
+                pending.session_id == current && pending.owner == *owner && pending.token == token
             })
             || state
                 .frame_tree_retries
@@ -3085,12 +3086,13 @@ mod ordered_position_tests {
         download_progress_allowed, frame_detach_preserved_parent,
         frame_navigation_reseeds_snapshot, is_child_root_navigation, mark_pending_frame_detached,
         ordered_position_follows, parent_frame_predates_child_attach, parse_child_frame_tree,
-        parse_frame_tree, record_frame_attachment, retire_detached_frame,
-        retire_frame_attachment_subtree, CdpLifecycleEvent, CdpStreamPosition,
-        ChildFrameAttachment, DownloadBeginDisposition, DownloadBinding, DownloadBindings,
-        DownloadTerminal, FrameDetachReason, FrameOwner, GuidEntry, ObserverState, OwnershipFence,
-        PendingDetach, PendingFrameTree, ValidityToken, MAX_CHILD_ROOT_RESEEDS,
-        MAX_OBSERVER_FRAME_ATTACHMENTS, MAX_PENDING_FRAME_DETACHES, MAX_PENDING_FRAME_TREE_RETRIES,
+        parse_frame_tree, record_child_root_attachment, record_frame_attachment,
+        retire_detached_frame, retire_frame_attachment_subtree, CdpLifecycleEvent,
+        CdpStreamPosition, ChildFrameAttachment, DownloadBeginDisposition, DownloadBinding,
+        DownloadBindings, DownloadTerminal, FrameDetachReason, FrameOwner, GuidEntry,
+        ObserverState, OwnershipFence, PendingDetach, PendingFrameTree, ValidityToken,
+        MAX_CHILD_ROOT_RESEEDS, MAX_OBSERVER_FRAME_ATTACHMENTS, MAX_PENDING_FRAME_DETACHES,
+        MAX_PENDING_FRAME_TREE_RETRIES,
     };
     use serde_json::json;
     use std::collections::HashSet;
@@ -3693,6 +3695,117 @@ mod ordered_position_tests {
             None
         );
         assert_eq!(fence.lookup(token, "parent", "container"), Some(owner));
+    }
+
+    #[test]
+    fn late_swap_detach_preserves_already_seeded_replacement_child_once() {
+        let fence = OwnershipFence::new();
+        let token = fence.token(fence.start_next_generation().unwrap()).unwrap();
+        let owner = download_owner();
+        assert!(fence.seed_snapshot(
+            token,
+            "parent",
+            owner.clone(),
+            &[
+                FrameSnapshotNode {
+                    frame_id: "root".into(),
+                    parent_frame_id: None
+                },
+                FrameSnapshotNode {
+                    frame_id: "container".into(),
+                    parent_frame_id: Some("root".into())
+                },
+                FrameSnapshotNode {
+                    frame_id: "iframe".into(),
+                    parent_frame_id: Some("container".into())
+                },
+            ]
+        ));
+        assert!(fence.install(token, || true, || {}));
+        assert!(fence.seed_child_snapshot(
+            token,
+            "replacement-target",
+            "parent",
+            "container",
+            "iframe",
+            &owner,
+            &[
+                FrameSnapshotNode {
+                    frame_id: "iframe".into(),
+                    parent_frame_id: None
+                },
+                FrameSnapshotNode {
+                    frame_id: "nested".into(),
+                    parent_frame_id: Some("iframe".into())
+                },
+            ]
+        ));
+
+        let mut state = ObserverState::default();
+        state
+            .frame_attached
+            .insert(("parent".into(), "iframe".into()), ("container".into(), 4));
+        state.owners.insert("parent".into(), owner.clone());
+        state.frame_sessions.insert("parent".into());
+        state
+            .owners
+            .insert("replacement-target".into(), owner.clone());
+        state.frame_sessions.insert("replacement-target".into());
+        state
+            .pending_children
+            .insert("replacement-target".into(), ("parent".into(), 6));
+        let awaiting_swap = fence.lookup(token, "parent", "iframe").is_some();
+        assert!(awaiting_swap);
+        record_child_root_attachment(
+            &mut state,
+            "replacement-target".into(),
+            ChildFrameAttachment {
+                parent_session_id: "parent".into(),
+                logical_frame_id: "iframe".into(),
+            },
+            awaiting_swap,
+        );
+
+        // First swap completes after finish_frame_tree already seeded replacement-target:
+        // parent's stale local frame fact is detached while replacement-target survives.
+        retire_detached_frame(
+            &fence,
+            &mut state,
+            token,
+            "parent",
+            "iframe",
+            Some("container"),
+            FrameDetachReason::Swap,
+        );
+        assert!(state.frame_sessions.contains("replacement-target"));
+        assert!(state.child_frame_roots.contains_key("replacement-target"));
+        assert!(!state.awaiting_parent_swap.contains("replacement-target"));
+        assert!(state
+            .frame_attached
+            .contains_key(&("parent".into(), "iframe".into())));
+        assert_eq!(fence.lookup(token, "parent", "iframe"), None);
+        assert_eq!(
+            fence.lookup(token, "replacement-target", "iframe"),
+            Some(owner.clone())
+        );
+        assert_eq!(
+            fence.lookup(token, "replacement-target", "nested"),
+            Some(owner)
+        );
+
+        // Subsequent swap (without a new awaiting child) retires the old replacement-target.
+        retire_detached_frame(
+            &fence,
+            &mut state,
+            token,
+            "parent",
+            "iframe",
+            Some("container"),
+            FrameDetachReason::Swap,
+        );
+        assert!(!state.frame_sessions.contains("replacement-target"));
+        assert!(!state.child_frame_roots.contains_key("replacement-target"));
+        assert_eq!(fence.lookup(token, "replacement-target", "nested"), None);
     }
 
     #[test]
@@ -4836,7 +4949,11 @@ mod ordered_position_tests {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
         let get_version_count = Arc::new(AtomicUsize::new(0));
-        let recorded = Arc::new(StdMutex::new(Vec::<(String, Option<String>, serde_json::Value)>::new()));
+        let recorded = Arc::new(StdMutex::new(Vec::<(
+            String,
+            Option<String>,
+            serde_json::Value,
+        )>::new()));
         let get_version_count_srv = get_version_count.clone();
         let recorded_srv = recorded.clone();
         tokio::spawn(async move {
@@ -4846,10 +4963,11 @@ mod ordered_position_tests {
                 let cmd: serde_json::Value = serde_json::from_str(&text).unwrap();
                 let method = cmd["method"].as_str().unwrap().to_string();
                 let sid = cmd["sessionId"].as_str().map(str::to_string);
-                recorded_srv
-                    .lock()
-                    .unwrap()
-                    .push((method.clone(), sid.clone(), cmd["params"].clone()));
+                recorded_srv.lock().unwrap().push((
+                    method.clone(),
+                    sid.clone(),
+                    cmd["params"].clone(),
+                ));
                 let reply = match method.as_str() {
                     "Browser.getVersion" => {
                         get_version_count_srv.fetch_add(1, Ordering::SeqCst);
@@ -4977,7 +5095,10 @@ mod ordered_position_tests {
                 &mut state,
                 &iframe_ev,
                 Some(token),
-                CdpStreamPosition { generation: 1, sequence: 10 },
+                CdpStreamPosition {
+                    generation: 1,
+                    sequence: 10,
+                },
                 &frame_tx,
             )
             .await;
@@ -5005,7 +5126,10 @@ mod ordered_position_tests {
                     &mut state,
                     &worker_ev,
                     Some(token),
-                    CdpStreamPosition { generation: 1, sequence: 11 },
+                    CdpStreamPosition {
+                        generation: 1,
+                        sequence: 11,
+                    },
                     &frame_tx,
                 )
                 .await;
@@ -5032,7 +5156,10 @@ mod ordered_position_tests {
                 &mut state,
                 &revoked_iframe_ev,
                 Some(token),
-                CdpStreamPosition { generation: 1, sequence: 12 },
+                CdpStreamPosition {
+                    generation: 1,
+                    sequence: 12,
+                },
                 &frame_tx,
             )
             .await;
@@ -5066,9 +5193,9 @@ mod ordered_position_tests {
             m == "Target.detachFromTarget"
                 && (p["sessionId"] == "worker-ok" || p["sessionId"] == "worker-err")
         }));
-        assert!(cmds.iter().any(|(m, _, p)| {
-            m == "Target.closeTarget" && p["targetId"] == "OOPIF-REVOKED"
-        }));
+        assert!(cmds
+            .iter()
+            .any(|(m, _, p)| { m == "Target.closeTarget" && p["targetId"] == "OOPIF-REVOKED" }));
 
         // 4. Pre-existing child frame seeded from parent Page.getFrameTree at sequence 0
         // predates an OOPIF ChildAttached that arrived while the snapshot was in flight (seq 10).
@@ -5132,6 +5259,7 @@ fn retire_target_frames(
     state.child_frame_roots.retain(|child, attachment| {
         !sessions.contains(child) && !sessions.contains(&attachment.parent_session_id)
     });
+    prune_awaiting_parent_swap(state);
     state
         .child_target_ids
         .retain(|child, _| !sessions.contains(child));
@@ -5224,6 +5352,7 @@ fn clear_attachment_sessions(
     state.child_frame_roots.retain(|child, attachment| {
         !sessions.contains(child) && !sessions.contains(&attachment.parent_session_id)
     });
+    prune_awaiting_parent_swap(state);
     state
         .child_target_ids
         .retain(|child, _| !sessions.contains(child));
@@ -5372,6 +5501,38 @@ fn record_frame_attachment(
     true
 }
 
+fn record_child_root_attachment(
+    state: &mut ObserverState,
+    child_session: String,
+    attachment: ChildFrameAttachment,
+    awaiting_swap: bool,
+) {
+    state.awaiting_parent_swap.retain(|existing_child| {
+        existing_child != &child_session
+            && state
+                .child_frame_roots
+                .get(existing_child)
+                .is_some_and(|existing| {
+                    existing.parent_session_id != attachment.parent_session_id
+                        || existing.logical_frame_id != attachment.logical_frame_id
+                })
+    });
+    state
+        .child_frame_roots
+        .insert(child_session.clone(), attachment);
+    if awaiting_swap {
+        state.awaiting_parent_swap.insert(child_session);
+    } else {
+        state.awaiting_parent_swap.remove(&child_session);
+    }
+}
+
+fn prune_awaiting_parent_swap(state: &mut ObserverState) {
+    state
+        .awaiting_parent_swap
+        .retain(|child| state.child_frame_roots.contains_key(child));
+}
+
 fn child_sessions_to_retire(
     state: &ObserverState,
     parent_session: &str,
@@ -5400,7 +5561,17 @@ fn retire_detached_frame(
     mark_pending_frame_detached(state, session_id, frame_id, reason);
     let retired_frames =
         retire_frame_attachment_subtree(state, session_id, frame_id, preserved_parent);
-    let child_sessions = child_sessions_to_retire(state, session_id, &retired_frames);
+    let mut child_sessions = child_sessions_to_retire(state, session_id, &retired_frames);
+    if reason == FrameDetachReason::Swap && preserved_parent.is_some() {
+        child_sessions.retain(|child| {
+            let preserve_swap_child = state
+                .child_frame_roots
+                .get(child)
+                .is_some_and(|attachment| attachment.logical_frame_id == frame_id)
+                && state.awaiting_parent_swap.remove(child);
+            !preserve_swap_child
+        });
+    }
     let mut orphaned_paused_targets = Vec::new();
     if !child_sessions.is_empty() {
         orphaned_paused_targets.extend(clear_attachment_sessions(
@@ -6126,12 +6297,7 @@ impl ObserverShared {
             .send_command("Page.enable", None, Some(session_id))
             .await?;
         let ua_params = control.ua_override_params().await;
-        super::screencast::apply_stealth_before_resume(
-            client,
-            session_id,
-            &ua_params,
-        )
-        .await?;
+        super::screencast::apply_stealth_before_resume(client, session_id, &ua_params).await?;
         client
             .send_command(
                 "Target.setAutoAttach",
@@ -6805,9 +6971,22 @@ impl ObserverShared {
                 }
             }
             if let Some(attachment) = child_attachment {
-                state
-                    .child_frame_roots
-                    .insert(pending.session_id.clone(), attachment);
+                let awaiting_swap = control
+                    .ownership_fence
+                    .lookup(
+                        pending.token,
+                        &attachment.parent_session_id,
+                        &attachment.logical_frame_id,
+                    )
+                    .is_some();
+                record_child_root_attachment(
+                    state,
+                    pending.session_id.clone(),
+                    attachment,
+                    awaiting_swap,
+                );
+            } else {
+                state.awaiting_parent_swap.remove(&pending.session_id);
             }
             state.frame_sessions.insert(pending.session_id.clone());
             state
@@ -6983,6 +7162,7 @@ impl ObserverShared {
                             !sessions.contains(child)
                                 && !sessions.contains(&attachment.parent_session_id)
                         });
+                        prune_awaiting_parent_swap(state);
                         state
                             .child_target_ids
                             .retain(|child, _| child == session || !sessions.contains(child));
@@ -7033,6 +7213,7 @@ impl ObserverShared {
                         state
                             .child_frame_roots
                             .retain(|child, _| !owned_sessions.contains(child));
+                        prune_awaiting_parent_swap(state);
                         state
                             .child_target_ids
                             .retain(|child, _| child == session || !owned_sessions.contains(child));

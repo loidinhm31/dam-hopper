@@ -633,28 +633,43 @@ export function OsShell() {
                 worktreePath: targetCtx.worktreeId,
               })
             : { kind: "workspace" as const, profileId: targetCtx.profileId ?? "" };
-        const fileNode: FsArborNode = {
-          id: intent.payload.filePath,
-          name: intent.payload.filePath.split("/").pop() || "",
-          kind: "file",
-          size: 0,
-          mtime: 0,
-          isSymlink: false,
-          children: null,
-        };
+        const { filePath, isDiff, commitHash, gitRootId, diffPath, additions, deletions } =
+          intent.payload;
+        const fileStatus = intent.payload.fileStatus || "modified";
+        const currentTabKey = isDiff
+          ? editorDiffTabKey(targetRef, filePath, commitHash, gitRootId, diffPath)
+          : editorFileTabKey(targetRef, filePath);
+        const canonicalDocKey = isDiff
+          ? undefined
+          : useEditorStore.getState().tabs.find((t) => t.key === currentTabKey)?.documentKey;
 
-        const currentTabs = useEditorStore.getState().tabs;
-        const currentTabKey = intent.payload.isDiff
-          ? editorDiffTabKey(targetRef, intent.payload.filePath)
-          : editorFileTabKey(targetRef, intent.payload.filePath);
-        const currentTab = currentTabs.find((t) => t.key === currentTabKey);
-        const canonicalDocKey = currentTab?.documentKey;
+        const openEditorTab = () => {
+          const editorStore = useEditorStore.getState();
+          if (isDiff) {
+            // Historical diffs are read-only and rendered directly by their OS window.
+            if (!commitHash) {
+              editorStore.openDiff(
+                targetRef, filePath, fileStatus, additions ?? 0, deletions ?? 0,
+                undefined, gitRootId, diffPath,
+              );
+            }
+          } else {
+            void editorStore.open(targetRef, {
+              id: filePath,
+              name: filePath.split("/").pop() || "",
+              kind: "file",
+              size: 0,
+              mtime: 0,
+              isSymlink: false,
+              children: null,
+            });
+          }
+        };
 
         const existing = Object.values(useWindowStore.getState().session.windows).find(
           (w) => {
             if (w.appId !== "editor") return false;
-            // CRITICAL: Diff windows must never match non-diff windows!
-            if (Boolean(w.appState?.isDiff) !== Boolean(intent.payload.isDiff)) {
+            if (Boolean(w.appState?.isDiff) !== Boolean(isDiff)) {
               return false;
             }
             if (canonicalDocKey && w.appState?.documentKey === canonicalDocKey) return true;
@@ -670,9 +685,19 @@ export function OsShell() {
             } else {
               wTarget = { kind: "workspace", profileId: w.ctx.profileId ?? "" };
             }
-            const wTabKey = w.appState?.isDiff
-              ? editorDiffTabKey(wTarget, (w.appState?.filePath as string) ?? "")
-              : editorFileTabKey(wTarget, (w.appState?.filePath as string) ?? "");
+            const wFilePath = (w.appState?.filePath as string) ?? "";
+            if (isDiff) {
+              if (wTarget.kind === "workspace") return false;
+              if (commitHash && w.ctx.generation !== targetCtx.generation) return false;
+              return editorDiffTabKey(
+                wTarget,
+                wFilePath,
+                w.appState?.commitHash as string | undefined,
+                w.appState?.gitRootId as string | undefined,
+                w.appState?.diffPath as string | undefined,
+              ) === currentTabKey;
+            }
+            const wTabKey = editorFileTabKey(wTarget, wFilePath);
             if (wTabKey === currentTabKey) return true;
             return (
               w.ctx.profileId === targetCtx.profileId &&
@@ -703,17 +728,11 @@ export function OsShell() {
                 line: intent.payload.line,
               });
             }
-            if (intent.payload.isDiff) {
-              useEditorStore.getState().openDiff(
-                targetRef,
-                intent.payload.filePath,
-                intent.payload.fileStatus || "modified",
-                0,
-                0,
-              );
-            } else {
-              void useEditorStore.getState().open(targetRef, fileNode);
-            }
+            openEditorTab();
+            return { status: "handled", targetWindowId: existing.id };
+          }
+          if (isDiff && commitHash) {
+            useWindowStore.getState().revealWindow(existing.id);
             return { status: "handled", targetWindowId: existing.id };
           }
 
@@ -724,43 +743,19 @@ export function OsShell() {
               line: intent.payload.line,
             });
           }
-          if (intent.payload.isDiff) {
-            useEditorStore.getState().openDiff(
-              targetRef,
-              intent.payload.filePath,
-              intent.payload.fileStatus || "modified",
-              0,
-              0,
-              undefined,
-              intent.payload.gitRootId,
-              intent.payload.diffPath,
-            );
-          } else {
-            void useEditorStore.getState().open(targetRef, fileNode);
-          }
+          openEditorTab();
           return { status: "handled", targetWindowId: existing.id };
         }
 
-        if (intent.payload.isDiff) {
-          useEditorStore.getState().openDiff(
-            targetRef,
-            intent.payload.filePath,
-            intent.payload.fileStatus || "modified",
-            0,
-            0,
-            undefined,
-            intent.payload.gitRootId,
-            intent.payload.diffPath,
-          );
-        } else {
-          void useEditorStore.getState().open(targetRef, fileNode);
-        }
+        openEditorTab();
         const id = `editor-${generateUUID().slice(0, 8)}`;
         const placement = intent.payload.mode === "float"
           ? "float"
           : (useSettingsStore.getState().defaultWindowPlacement ?? "float");
-        const fileName = intent.payload.filePath.split("/").pop() || "Editor";
-        const title = intent.payload.isDiff ? `Diff: ${fileName}` : fileName;
+        const fileName = filePath.split("/").pop() || "Editor";
+        const title = isDiff
+          ? `${commitHash ? `Diff[${commitHash.slice(0, 7)}]` : "Diff"}: ${fileName}`
+          : fileName;
         openWindow(
           {
             id,
@@ -769,12 +764,15 @@ export function OsShell() {
             ctx: targetCtx,
             mode: placement,
             appState: {
-              filePath: intent.payload.filePath,
-              diffPath: intent.payload.diffPath,
-              gitRootId: intent.payload.gitRootId,
+              filePath,
+              diffPath,
+              gitRootId,
               line: intent.payload.line,
-              isDiff: intent.payload.isDiff,
+              isDiff,
               fileStatus: intent.payload.fileStatus,
+              commitHash,
+              additions,
+              deletions,
               ...(canonicalDocKey ? { documentKey: canonicalDocKey } : {}),
             },
           },

@@ -36,6 +36,7 @@ async function renderPanel() {
           project: fixture.target.project,
           target: fixture.target,
           available,
+          onOpenCommitDiff: vi.fn(),
         }),
       ),
     );
