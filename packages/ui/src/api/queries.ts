@@ -1090,7 +1090,10 @@ export function useExplorerLanguageScan(target: ProjectTargetInput) {
   return { ...query, scan, cache };
 }
 
-export function useGlobalConfig(options?: OwnerInput) {
+export function useGlobalConfig(
+  options?: OwnerInput,
+  queryOptions?: { enabled?: boolean },
+) {
   const owner = resolveTargetOwner(options);
   const queryKey = owner
     ? profileQueryKey(owner, "global-config")
@@ -1098,6 +1101,7 @@ export function useGlobalConfig(options?: OwnerInput) {
   return useQuery({
     queryKey,
     queryFn: () => getBoundApiClient(owner).globalConfig.get(),
+    enabled: queryOptions?.enabled ?? true,
   });
 }
 

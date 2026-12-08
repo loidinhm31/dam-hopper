@@ -69,11 +69,13 @@ timer per card. Focused behavior is covered by
 
 **Locations:** `packages/ui/src/os/apps/SystemMonitorApp.tsx`,
 `packages/ui/src/os/MonitorTray.tsx`,
+`packages/ui/src/components/organisms/HostQuickCheckStrip.tsx`,
+`packages/ui/src/lib/host-quick-check-metrics.ts`,
 `HostResourceDiagnosis.tsx`, `HostResourceDiagnosisRows.tsx`,
 `packages/ui/src/hooks/use-sse.ts`, and `use-host-resource-alert-presentation.ts`.
 
-In DamHopper OS, `SystemMonitorApp` embeds host diagnosis and fleet metrics, while `MonitorTray`
-renders compact TopBar meters. (Legacy `HostResourcePopover` was retired in Phase 08).
+In DamHopper OS, `SystemMonitorApp` embeds host diagnosis, fleet metrics, and the quick-check strip, while `MonitorTray`
+renders compact TopBar quick-check meters (CPU, memory, temperature, disk, battery). (Legacy `HostResourcePopover` was retired in Phase 08).
 The monitor tray reads the memory `alert` and additive `currentAlerts`
 from the authoritative snapshot, while the diagnosis panel renders the bounded,
 mixed alert-history response. Concurrent thermal and disk incidents are tracked
@@ -106,7 +108,7 @@ memory meter uses `usedBytes / totalBytes`. The diagnosis disclosure contains
 the detailed memory, pressure, storage, process/cgroup, alert, and incident
 sections. Storage selection is an optional `hostResourcePinnedMount` UI
 preference; a missing saved mount remains visibly missing and is never silently
-rebound to another filesystem. Updating that preference does not affect
+rebound to another filesystem. The tray DISK meter and the quick-check strip follow the same rule. Updating that preference does not affect
 monitoring or alert classification.
 
 The diagnosis renders an optional `snapshot.battery` section only when the

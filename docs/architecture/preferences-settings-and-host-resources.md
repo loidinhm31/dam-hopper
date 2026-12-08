@@ -72,7 +72,7 @@ In the Android native client (`native-app/`):
 | Preferences and selector persistence | `packages/ui/src/stores/settings.ts`, `stores/workbench-selections.ts` |
 | Owner-qualified query/mutation routing | `packages/ui/src/api/queries.ts`, `api/client.ts`, `hooks/use-sse.ts` |
 | Settings composition and import/export | `components/pages/SettingsPage.tsx`, `components/pages/settings-page/*`, `components/organisms/{GlobalConfigEditor,ConfigEditor}.tsx` |
-| Host status, incidents, and manual action | `SystemMonitorApp.tsx`, `MonitorTray.tsx`, `HostIdleSuspendStatus.tsx`, `ForceSleepDialog.tsx`, `use-host-resource-alert-presentation.ts` |
+| Host status, incidents, and manual action | `SystemMonitorApp.tsx`, `HostQuickCheckStrip.tsx`, `MonitorTray.tsx`, `HostIdleSuspendStatus.tsx`, `ForceSleepDialog.tsx`, `use-host-resource-alert-presentation.ts` |
 | Android native Resources panel & zero-FAB UI | `native-app/shared/.../features/host/ResourcesUnifiedPanelScreen.kt`, `FleetScreens.kt` |
 | Android native SSE streaming & coordinator | `native-app/shared/.../core/transport/HostResourceSseClient.kt`, `features/host/ResourceStreamCoordinator.kt` |
 | Android native repositories & controllers | `native-app/shared/.../features/host/HostResourceRepository.kt`, `HostResourceController.kt` |
